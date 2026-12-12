@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
-const API_BASE_URL=(window.VEDA_CONFIG?.API_BASE_URL||'').replace(/\\/$/,'');
+const API_BASE_URL=(window.VEDA_CONFIG?.API_BASE_URL||'').replace(/\/+$/,'');
 let currentScreen='home',orbState='idle',engine=0,persona='J.A.R.V.I.S.',memoryItems=[],historyItems=[],chatMessages=[],requestInFlight=false;
 const toast=msg=>{const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.classList.remove('show'),2300)};
 function setOrb(state,msg){orbState=state;$('#orb').className='orb '+(state==='idle'?'':state);$('#orbLabel').textContent='NEURAL CORE · '+state.toUpperCase();if(msg)$('#subtitle').textContent=msg}
