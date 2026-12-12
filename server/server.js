@@ -114,7 +114,7 @@ const server = http.createServer(async (req, res) => {
 
     if (!response.ok) {
       const errorBody = await response.json().catch(() => ({}));
-      console.error("Gemini API error:", response.status, errorBody?.error?.status || "unknown");
+      console.error("Gemini API error:", response.status, JSON.stringify({ status: errorBody?.error?.status, message: errorBody?.error?.message, code: errorBody?.error?.code }));
       return send(res, 502, { error: "The AI provider could not complete the request. Please try again." });
     }
     const data = await response.json();
