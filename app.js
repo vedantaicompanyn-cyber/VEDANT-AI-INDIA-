@@ -2,7 +2,7 @@ const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 let currentScreen='home',orbState='idle',engine=0,persona='J.A.R.V.I.S.',memoryItems=[],historyItems=[];
 const toast=msg=>{const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(toast.timer);toast.timer=setTimeout(()=>t.classList.remove('show'),2300)};
 function setOrb(state,msg){orbState=state;$('#orb').className='orb '+(state==='idle'?'':state);$('#orbLabel').textContent='NEURAL CORE · '+state.toUpperCase();if(msg)$('#subtitle').textContent=msg}
-function navigate(name){currentScreen=name;$('.screen').forEach(s=>s.classList.toggle('active',s.id===name));$('.nav[data-screen]').forEach(b=>b.classList.toggle('active',b.dataset.screen===name));if(name==='history')setHistoryMode($('#memoryTab').classList.contains('selected'));if(name!=='home'&&orbState==='listening')setOrb('idle','Listening paused. Tap the mic to return to voice mode.')}
+function navigate(name){currentScreen=name;document.querySelectorAll('.screen').forEach(s=>s.classList.toggle('active',s.id===name));document.querySelectorAll('.nav[data-screen]').forEach(b=>b.classList.toggle('active',b.dataset.screen===name));if(name==='history')setHistoryMode($('#memoryTab').classList.contains('selected'));if(name!=='home'&&orbState==='listening')setOrb('idle','Listening paused. Tap the mic to return to voice mode.')}
 $$('.nav[data-screen]').forEach(b=>b.addEventListener('click',()=>navigate(b.dataset.screen)));
 function startListening(){navigate('home');setOrb('listening','Listening state is active in this visual demo. Speech recognition is not connected.');toast('Listening demo activated')}
 $('#micBtn').addEventListener('click',startListening);
