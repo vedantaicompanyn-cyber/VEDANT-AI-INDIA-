@@ -75,6 +75,10 @@ These are intended integration options, not claims that the services are already
 ├── index.html       # Mobile-first interactive UI prototype
 ├── styles.css       # Planned separated visual styles
 ├── app.js           # Planned separated interaction logic
+├── server/
+│   ├── server.js    # Node.js Gemini API proxy (API key stays server-side)
+│   ├── package.json # Backend runtime configuration
+│   └── .env.example # Required private environment variables
 ├── BLUEPRINT.md     # Product and implementation specification
 └── README.md        # Project documentation
 ```
@@ -90,13 +94,20 @@ git clone https://github.com/vedantaicompanyn-cyber/VEDANT-AI-INDIA-.git
 cd VEDANT-AI-INDIA-
 ```
 
-Open `index.html` in a modern browser, or enable GitHub Pages in the repository settings to publish the static prototype.
+Open `index.html` for the UI-only preview. To run the AI chat locally, use Node.js 20 or newer:
+
+```bash
+cd server
+npm start
+```
+
+Set `GEMINI_API_KEY` as a private environment variable before starting the server. For local development, serve the frontend from an HTTP origin and set that exact origin in `ALLOWED_ORIGINS`. The frontend calls `/api/chat`, so deploy the frontend and API behind the same origin or add a configurable API base URL before using separate hosts. GitHub Pages can host only the static frontend; it does not run this Node.js backend.
 
 ## 🔐 Prototype & Integration Notice
 
 This repository documents and demonstrates the user interface. Features such as real Gemini Live conversations, offline AI, biometric voice authentication, always-on wake-word detection, camera streaming, screen capture, Android system controls, WhatsApp/Instagram automation, and background execution are **not activated by the UI alone**. They require appropriate APIs, permissions, native application components, backend services, and security review.
 
-Do not store API keys, voiceprints, passwords, or other secrets in frontend code or a public repository.
+Do not store API keys, voiceprints, passwords, or other secrets in frontend code or a public repository. Configure `GEMINI_API_KEY` only in the backend host's private environment settings; never commit a real `.env` file. The starter API includes basic request validation, an origin allowlist, a small in-memory rate limit, and bounded request sizes. Before public production use, add persistent distributed rate limiting, authentication/abuse controls, monitoring, and provider-cost limits.
 
 ## 🤝 Contributing & License
 
