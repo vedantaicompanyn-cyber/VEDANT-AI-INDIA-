@@ -45,8 +45,7 @@ async function readJson(req) {
 }
 
 function withinRateLimit(req) {
-  const forwarded = req.headers["x-forwarded-for"];
-  const ip = (typeof forwarded === "string" ? forwarded.split(",")[0] : req.socket.remoteAddress) || "unknown";
+  const ip = req.socket.remoteAddress || "unknown";
   const now = Date.now();
   const entry = requests.get(ip);
   if (!entry || now - entry.start >= rateWindowMs) {
