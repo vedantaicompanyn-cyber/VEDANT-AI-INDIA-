@@ -116,3 +116,14 @@ Do not store API keys, voiceprints, passwords, or other secrets in frontend code
 Contributions and improvements are welcome. A license has not yet been selected; until one is added, the repository should not be assumed to grant broad reuse or redistribution rights.
 
 Created with ❤️ for **VEDANT AI INDIA**.
+
+
+## ☁️ Deploy the API on Render
+
+1. Open the repository in Render and choose **New → Blueprint**.
+2. Select this GitHub repository; Render reads the root `render.yaml` and creates the `veda-ai-api` web service.
+3. In the service environment settings, add the private `GEMINI_API_KEY` and set `ALLOWED_ORIGINS` to the exact public origin serving the frontend (for example, your GitHub Pages URL, with no trailing slash). Do not put the API key in GitHub.
+4. After deployment, open `https://YOUR-RENDER-SERVICE.onrender.com/health`. It should return `ok: true` and `configured: true` once the key is set.
+5. Copy the service base URL into `API_BASE_URL` in the public `config.js` file and commit that change. This URL is public; the API key is not.
+
+The free Render instance may sleep when idle, so its first request can take longer. A successful health check confirms the server is running, not that Gemini chat has been fully tested.
