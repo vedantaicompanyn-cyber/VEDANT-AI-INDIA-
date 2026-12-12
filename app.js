@@ -7,6 +7,9 @@ $$('.nav[data-screen]').forEach(b=>b.addEventListener('click',()=>navigate(b.dat
 function startListening(){navigate('home');setOrb('listening','Listening state is active in this visual demo. Speech recognition is not connected.');toast('Listening demo activated')}
 $('#micBtn').addEventListener('click',startListening);
 $('#engineBtn').addEventListener('click',()=>{engine=1-engine;$('#engineName').textContent=engine?'OFFLINE ENGINE':'GEMINI LIVE';toast(engine?'Offline engine selected · not connected':'Gemini Live selected · not connected')});
+const languageLabels={auto:'AUTO · HI',hi:'हिंदी',en:'ENGLISH',hinglish:'HINGLISH'};
+$('#languageSelect').addEventListener('change',e=>{$('#languageBadge').textContent=languageLabels[e.target.value];toast('Language preference set · detection is demo only')});
+$('#moodSyncToggle').addEventListener('change',e=>toast(e.target.checked?'Auto-Mood Sync preference enabled · demo only':'Auto-Mood Sync preference disabled'));
 const personas=['J.A.R.V.I.S.','Best Friend','Caring Companion','Shayarana','Teacher / Mentor','Nautanki / Comedy'];
 function setPersona(p){persona=p;$('#personaBtn').textContent=p+' ⌄';$('#personaSelect').value=p;toast('Persona set to '+p)}
 $('#personaBtn').addEventListener('click',()=>{const i=personas.indexOf(persona);setPersona(personas[(i+1)%personas.length])});
