@@ -12,7 +12,7 @@
 <div class="boot" id="boot" aria-label="VEDA startup sequence"><div class="boot-inner"><div class="boot-brand">VEDANT AI INDIA</div><div class="boot-orb"></div><div class="boot-lines">&gt; NEURAL CORE &amp; SMART MEMORY ... ONLINE<br>&gt; VOICE PRINT BIOMETRIC LOCK ... ARMED<br>&gt; GEMINI LIVE + OFFLINE ENGINE ... READY</div></div></div>
 <div class="app">
 <header class="topbar">
-<button class="pill glass engine" id="engineBtn" aria-label="Switch AI engine"><i class="dot"></i><span id="engineName">GEMINI LIVE</span>⌄</button>
+<div class="engine-wrap"><button class="pill glass engine" id="engineBtn" aria-label="Switch AI engine"><i class="dot"></i><span id="engineName">GEMINI LIVE</span>⌄</button><span class="mini-badge" id="languageBadge">AUTO · HI</span></div>
 <button class="pill glass persona" id="personaBtn">J.A.R.V.I.S. ⌄</button>
 <button class="iconbtn" id="settingsBtn" aria-label="Open Studio and Security settings">⚙</button>
 </header>
@@ -71,8 +71,10 @@
 </nav>
 <div class="drawer-backdrop" id="drawerBackdrop"><aside class="drawer glass" role="dialog" aria-modal="true" aria-label="Studio and Security settings"><button class="iconbtn close" id="closeSettings" aria-label="Close settings">×</button><h2>Studio & Security</h2>
 <div class="setting"><label>Accent theme</label><div class="swatches"><button class="swatch" style="background:#00f0ff" data-theme="#00f0ff" aria-label="Cyan theme"></button><button class="swatch" style="background:#ffb800" data-theme="#ffb800" aria-label="Gold theme"></button><button class="swatch" style="background:#ff2a85" data-theme="#ff2a85" aria-label="Rose theme"></button><button class="swatch" style="background:#00e676" data-theme="#00e676" aria-label="Emerald theme"></button><button class="swatch" style="background:#fff" data-theme="#ffffff" aria-label="Monochrome theme"></button></div></div>
+<div class="setting"><label for="languageSelect">Language mode · demo</label><select id="languageSelect"><option value="auto">Auto detect</option><option value="hi">Hindi</option><option value="en">English</option><option value="hinglish">Hinglish</option></select><small class="setting-help">Automatic language detection needs a connected speech or AI service.</small></div>
 <div class="setting"><label for="personaSelect">Assistant persona</label><select id="personaSelect"><option>J.A.R.V.I.S.</option><option>Best Friend</option><option>Caring Companion</option><option>Shayarana</option><option>Teacher / Mentor</option><option>Nautanki / Comedy</option></select></div>
 <div class="setting"><label for="voiceSpeed">Voice speed · demo</label><input id="voiceSpeed" type="range" min=".7" max="1.4" step=".1" value="1"></div>
+<div class="setting"><label><input type="checkbox" id="moodSyncToggle"> Auto-Mood Sync · demo preference</label><small class="setting-help">Mood sensing is not active; this only stores your UI preference during this session.</small></div>
 <div class="setting"><label><input type="checkbox" id="whisperToggle"> Whisper Mode preference</label></div>
 <div class="setting"><label>Security status</label><small style="color:var(--muted)">Voice biometric lock and wake-word are not configured in this prototype.</small></div>
 <p class="note">Theme and persona preferences apply locally while this page remains open. Persistent settings and secure biometric enrollment need a production implementation.</p>
