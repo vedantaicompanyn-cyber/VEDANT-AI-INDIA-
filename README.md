@@ -94,13 +94,13 @@ git clone https://github.com/vedantaicompanyn-cyber/VEDANT-AI-INDIA-.git
 cd VEDANT-AI-INDIA-
 ```
 
-Open `index.html` for the UI-only preview. To run the AI chat locally, use Node.js 20 or newer:
+Open `index.html` for the UI-only preview. To run the AI chat locally, use Node.js 20.6 or newer:
 
 ```bash
 cd server
 cp .env.example .env
 # Add your real GEMINI_API_KEY and frontend origin to .env
-node --env-file=.env server.js
+npm start
 ```
 
 Set `GEMINI_API_KEY` as a private environment variable before starting the server. For local development, serve the frontend from an HTTP origin and set that exact origin in `ALLOWED_ORIGINS`. The frontend calls `/api/chat` by default. For separate hosts, set the public `API_BASE_URL` value in `config.js` to your backend origin (for example, `https://api.example.com`); this value is not a secret. GitHub Pages can host only the static frontend; it does not run this Node.js backend.
