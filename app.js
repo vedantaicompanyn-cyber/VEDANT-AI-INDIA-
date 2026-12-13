@@ -477,10 +477,37 @@ function addBuilder(html, prompt) {
   };
 }
 
-/* ---------- tools (preview) ---------- */
-const NATIVE = 'Preview only. Real device control needs the Android companion app.';
-$$('[data-toggle]').forEach(b => b.onclick = () => { const on = !b.classList.contains('on'); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); toast(`${b.dataset.toggle} ${on ? 'on' : 'off'} · preview only`); });
-const vol = $('#vol'); function volUpd() { vol.style.setProperty('--p', vol.value + '%'); $('#volOut').textContent = vol.value + '%'; } vol.oninput = volUpd; volUpd();
+/* ---------- Android device controls ---------- */
+const NATIVE = 'Install the VEDA Android app to use native device controls.';
+const androidBridge = window.VEDAAndroid || null;
+$$('[data-toggle]').forEach(b => b.onclick = () => {
+  const feature = b.dataset.toggle;
+  if (!androidBridge) { toast(feature + ' needs the VEDA Android app'); return; }
+  if (feature === 'Wi-Fi') {
+    const ok = androidBridge.openWifiSettings();
+    toast(ok ? 'Opening Android Internet settings' : 'Could not open Internet settings');
+    return;
+  }
+  if (feature === 'Bluetooth') {
+    const ok = androidBridge.openBluetoothSettings();
+    toast(ok ? 'Opening Android Bluetooth settings' : 'Could not open Bluetooth settings');
+    return;
+  }
+  if (feature === 'Torch') {
+    const on = !b.classList.contains('on');
+    const ok = androidBridge.setTorch(on);
+    if (!ok) { toast('Torch unavailable or camera permission needed'); return; }
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+    toast('Torch ' + (on ? 'on' : 'off'));
+  }
+});
+const vol = $('#vol');
+function volUpd() {
+  vol.style.setProperty('--p', vol.value + '%');
+  $('#volOut').textContent = vol.value + '%';
+  if (androidBridge) androidBridge.setMediaVolume(Number(vol.value));
+}
+vol.oninput = volUpd; volUpd();
 $$('[data-sw]').forEach(b => b.onclick = () => { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', v); toast(`${b.dataset.sw} ${v ? 'on' : 'off'} · preview only`); });
 $('#openApp').onclick = () => openSheet(`<h3>Open App</h3><p class="sub">${esc(NATIVE)}</p><div class="apps">${[['YouTube', 'youtube'], ['Maps', 'map'], ['Spotify', 'music'], ['Gmail', 'mail'], ['Camera', 'camera'], ['Settings', 'settings']].map(([n, i]) => `<button class="app-btn glass" data-app="${n}"><i data-lucide="${i}"></i>${n}</button>`).join('')}</div>`);
 let waContact = 'Rahul';
