@@ -11,6 +11,8 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.speech.tts.TextToSpeech;
+import android.speech.tts.Voice;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
@@ -18,17 +20,31 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import java.util.Locale;
 
 public class MainActivity extends Activity {
     private static final String APP_URL = "https://vedantaicompanyn-cyber.github.io/VEDANT-AI-INDIA-/";
     private static final String APP_HOST = "vedantaicompanyn-cyber.github.io";
     private WebView webView;
     private PermissionRequest pendingWebPermission;
+    private TextToSpeech textToSpeech;
+    private boolean ttsReady = false;
+    private String pendingSpeech, pendingLanguage;
+    private float pendingPitch = 1f, pendingRate = 1f, pendingVolume = 1f;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         getWindow().setStatusBarColor(android.graphics.Color.rgb(5, 5, 8));
         getWindow().setNavigationBarColor(android.graphics.Color.rgb(5, 5, 8));
+        textToSpeech = new TextToSpeech(this, status -> {
+            ttsReady = status == TextToSpeech.SUCCESS;
+            if (ttsReady && pendingSpeech != null) {
+                String text = pendingSpeech, lang = pendingLanguage;
+                float pitch = pendingPitch, rate = pendingRate, volume = pendingVolume;
+                pendingSpeech = null;
+                speakNative(text, lang, pitch, rate, volume);
+            }
+        });
         webView = new WebView(this);
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
@@ -57,6 +73,20 @@ public class MainActivity extends Activity {
         });
         setContentView(webView);
         webView.loadUrl(APP_URL);
+    }
+
+    private void speakNative(String text, String language, float pitch, float rate, float volume) {
+        if (textToSpeech == null || !ttsReady || text == null || text.trim().isEmpty()) return;
+        Locale locale = Locale.forLanguageTag(language == null ? "en-IN" : language);
+        int result = textToSpeech.setLanguage(locale);
+        if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+            textToSpeech.setLanguage(Locale.ENGLISH);
+        }
+        textToSpeech.setPitch(Math.max(0.5f, Math.min(2f, pitch)));
+        textToSpeech.setSpeechRate(Math.max(0.5f, Math.min(2f, rate)));
+        Bundle params = new Bundle();
+        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Math.max(0f, Math.min(1f, volume)));
+        textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, params, "veda-" + System.currentTimeMillis());
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
@@ -90,6 +120,20 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public boolean openBluetoothSettings() {
             runOnUiThread(() -> openSettings(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS), new Intent(Settings.ACTION_SETTINGS)));
+            return true;
+        }
+
+        @JavascriptInterface public boolean speakText(String text, String language, float pitch, float rate, float volume) {
+            runOnUiThread(() -> {
+                if (ttsReady) speakNative(text, language, pitch, rate, volume);
+                else {
+                    pendingSpeech = text;
+                    pendingLanguage = language;
+                    pendingPitch = pitch;
+                    pendingRate = rate;
+                    pendingVolume = volume;
+                }
+            });
             return true;
         }
 
@@ -131,6 +175,7 @@ public class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         if (webView != null) { webView.removeJavascriptInterface("VEDAAndroid"); webView.destroy(); }
+        if (textToSpeech != null) { textToSpeech.stop(); textToSpeech.shutdown(); }
         super.onDestroy();
     }
 }
