@@ -262,7 +262,7 @@ function rememberExplicitName(text) {
   const existing = MEM.find(m => m.tag === 'Name');
   const fact = 'The user’s name is ' + name + '.';
   if (existing) { existing.text = fact; existing.ts = Date.now(); }
-  else MEM.unshift({ tag: 'Name', text: fact, ts: Date.now() });
+  else MEM.unshift({ id: makeId(), tag: 'Name', text: fact, ts: Date.now() });
   MEM = MEM.slice(0, 20);
   saveMem();
   renderMem();
@@ -284,7 +284,7 @@ function rememberExplicitPreference(text) {
   const fact = 'The user’s preferred language is ' + language + '.';
   const existing = MEM.find(m => m.tag === 'Preference' && /preferred language/i.test(m.text || ''));
   if (existing) { existing.text = fact; existing.ts = Date.now(); }
-  else MEM.unshift({ tag: 'Preference', text: fact, ts: Date.now() });
+  else MEM.unshift({ id: makeId(), tag: 'Preference', text: fact, ts: Date.now() });
   MEM = MEM.slice(0, 20);
   saveMem();
   renderMem();
@@ -300,7 +300,7 @@ function rememberExplicitCode(text) {
   const existing = MEM.find(m => m.tag === 'Code');
   const fact = 'The code the user asked me to remember is ' + code + '.';
   if (existing) { existing.text = fact; existing.ts = Date.now(); }
-  else MEM.unshift({ tag: 'Code', text: fact, ts: Date.now() });
+  else MEM.unshift({ id: makeId(), tag: 'Code', text: fact, ts: Date.now() });
   MEM = MEM.slice(0, 20);
   saveMem();
   renderMem();
@@ -685,7 +685,7 @@ async function askVision(key) {
     if (liveCam) { const v = $('#video'); if (!v.videoWidth) throw new Error('The camera is not ready yet.'); ans = await ask(VQP[key], { source: 'voice', noHistory: true, image: grabFrame(v, v.videoWidth, v.videoHeight) }); }
     else { await wait(500); ans = VQDEMO[key]; }
     el.textContent = ans; speak(ans);
-    if (key === 'remind') { MEM.unshift({ tag: 'Note', text: ans.slice(0, 200), ts: Date.now() }); MEM = MEM.slice(0, 20); saveMem(); renderMem(); toast('Saved to Smart Memory'); }
+    if (key === 'remind') { MEM.unshift({ id: makeId(), tag: 'Note', text: ans.slice(0, 200), ts: Date.now() }); MEM = MEM.slice(0, 20); saveMem(); renderMem(); toast('Saved to Smart Memory'); }
   } catch (e) { el.textContent = friendlyError(e); }
 }
 $$('[data-vq]').forEach(b => b.onclick = () => askVision(b.dataset.vq));
