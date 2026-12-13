@@ -43,7 +43,7 @@ let inFlight = false;
 
 /* ---------- Google account + Firestore sync ---------- */
 const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyADu1GF_1_59kTS5bGY3mIR7BFHU0HOT4",
+  apiKey: "AIzaSyDPMI7ieqqq_Yr5NH6J94xz7X-AWJME404",
   authDomain: "vedant-ai-india.firebaseapp.com",
   projectId: "vedant-ai-india",
   storageBucket: "vedant-ai-india.firebasestorage.app",
