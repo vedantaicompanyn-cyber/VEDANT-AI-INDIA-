@@ -69,7 +69,7 @@ These are intended integration options, not claims that the services are already
 ├── config.js              # Public API_BASE_URL (never put secrets here)
 ├── manifest.webmanifest   # Add-to-home-screen metadata
 ├── icon.svg               # App icon
-├── img/desk.png           # Demo scene for Camera Vision when no camera is available
+├── desk.png               # Demo scene for Camera Vision when no camera is available
 ├── server/
 │   ├── server.js          # Node.js Gemini proxy (API key stays server-side)
 │   ├── package.json
