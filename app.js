@@ -183,8 +183,42 @@ function rememberExplicitName(text) {
   return true;
 }
 
+
+function rememberExplicitPreference(text) {
+  const hasIntent = /(?:remember|yaad\\s+rakh|save\\s+(?:this|it|that)|note\\s+(?:this|it|that)|याद\\s+रख|सहेज)/i.test(text);
+  if (!hasIntent) return false;
+  const match = text.match(/(?:i\\s+prefer(?:\\s+speaking)?\\s+in|my\\s+preferred\\s+language\\s+is|prefer\\s+language\\s+is)\\s*(Hindi|English|Bengali|Hinglish)/i)
+    || text.match(/(?:मुझे\\s+)?(हिंदी|अंग्रेज़ी|बंगाली|हिंग्लिश)\\s+(?:में\\s+बात\\s+करना\\s+पसंद|पसंद\\s+है)/u);
+  if (!match) return false;
+  const raw = match[1] || match[2];
+  const language = /^(hindi|हिंदी)$/i.test(raw) ? 'Hindi'
+    : /^(english|अंग्रेज़ी)$/i.test(raw) ? 'English'
+    : /^(bengali|बंगाली)$/i.test(raw) ? 'Bengali' : 'Hinglish';
+  const fact = 'The user’s preferred language is ' + language + '.';
+  const existing = MEM.find(m => m.tag === 'Preference' && /preferred language/i.test(m.text || ''));
+  if (existing) { existing.text = fact; existing.ts = Date.now(); }
+  else MEM.unshift({ tag: 'Preference', text: fact, ts: Date.now() });
+  MEM = MEM.slice(0, 20);
+  saveMem();
+  renderMem();
+  toast('Language preference saved in Smart Memory');
+  return true;
+}
+
 async function ask(text, opt = {}) {
   rememberExplicitName(text);
+  rememberExplicitPreference(text);
+  const isPreferenceQuestion = /(?:which|what)\\s+(?:language|lang)\\s+(?:do\\s+i\\s+prefer|is\\s+my\\s+preference)|(?:meri|मेरी)\\s+(?:preferred\\s+)?language\\s+(?:kya\\s+hai|क्या\\s+है)/i.test(text);
+  const preferenceMemory = MEM.find(m => m.tag === 'Preference' && /preferred language/i.test(m.text || ''));
+  const savedPreference = preferenceMemory && preferenceMemory.text.match(/preferred language is\\s+([^.!?]+)/i);
+  if (isPreferenceQuestion && savedPreference) {
+    const language = savedPreference[1].trim();
+    const reply = /[\\u0900-\\u097F]|\\b(meri|kya|hai)\\b/i.test(text)
+      ? 'Aapko ' + language + ' mein baat karna pasand hai, sir.'
+      : 'Your preferred language is ' + language + ', sir.';
+    if (!opt.noHistory) { convo.push({ role: 'user', content: text.slice(0, 2000) }, { role: 'model', content: reply }); while (convo.length > 24) convo.shift(); }
+    return reply;
+  }
   const isNameQuestion = /\bwhat(?:'s| is) my name\b|\bwho am i\b|\bmera naam (?:kya hai|batao)\b|मेरा\s+नाम\s+(?:क्या|बताओ)|मेरा\s+नाम\s+क्या\s+है/i.test(text);
   const nameMemory = MEM.find(m => m.tag === 'Name' && typeof m.text === 'string');
   const savedName = nameMemory && nameMemory.text.match(/(?:user[’']s name is|my name is)\s+([^.!?]+)/i);
