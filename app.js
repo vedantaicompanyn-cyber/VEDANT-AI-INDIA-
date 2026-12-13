@@ -185,6 +185,20 @@ function rememberExplicitName(text) {
 
 async function ask(text, opt = {}) {
   rememberExplicitName(text);
+  const isNameQuestion = /\\bwhat(?:'s| is) my name\\b|\\bwho am i\\b|मेरा\\s+नाम\\s+(?:क्या|बताओ)|मेरा\\s+नाम\\s+क्या\\s+है/i.test(text);
+  const nameMemory = MEM.find(m => m.tag === 'Name' && typeof m.text === 'string');
+  const savedName = nameMemory && nameMemory.text.match(/(?:user[’']s name is|my name is)\\s+([^.!?]+)/i);
+  if (isNameQuestion && savedName) {
+    const userName = savedName[1].trim();
+    const reply = /[\\u0900-\\u097F]|\\b(mera|naam|kya|batao)\\b/i.test(text)
+      ? 'Aapka naam ' + userName + ' hai, sir.'
+      : 'Your name is ' + userName + ', sir.';
+    if (!opt.noHistory) {
+      convo.push({ role: 'user', content: text.slice(0, 2000) }, { role: 'model', content: reply });
+      while (convo.length > 24) convo.shift();
+    }
+    return reply;
+  }
   const messages = [...(opt.noHistory ? [] : convo.slice(-11)), { role: 'user', content: text }];
   const payload = { messages, persona: S.persona, name: S.name, source: opt.source || 'chat', mode: opt.mode || 'chat', accent: cssAccent(), memories: MEM.slice(0, 20).map(m => m.text) };
   if (opt.image) payload.image = opt.image;
