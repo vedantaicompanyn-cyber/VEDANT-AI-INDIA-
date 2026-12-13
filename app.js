@@ -40,6 +40,93 @@ let HIST = store.get('hist', []);     // [{k,t,s,ts}]
 const convo = [];                     // chat context sent to the server
 let inFlight = false;
 
+
+/* ---------- Google account + Firestore sync ---------- */
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyADu1GF_1_59kTS5bGY3mIR7BFHU0HOT4",
+  authDomain: "vedant-ai-india.firebaseapp.com",
+  projectId: "vedant-ai-india",
+  storageBucket: "vedant-ai-india.firebasestorage.app",
+  messagingSenderId: "73980822768",
+  appId: "1:73980822768:web:bb95939f8da18c7113ae35",
+  measurementId: "G-HV2R8TG4JR"
+};
+let cloudAuth = null, cloudDb = null, cloudUser = null, cloudReady = false, cloudBusy = false;
+function cloudStatus(message) { const el = $('#cloudStatus'); if (el) el.textContent = message; }
+function makeId() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'veda-' + Date.now() + '-' + Math.random().toString(36).slice(2); }
+async function replaceCloudCollection(name, items) {
+  if (!cloudUser || !cloudDb || !cloudReady) return;
+  const col = cloudDb.collection('users').doc(cloudUser.uid).collection(name);
+  const snap = await col.get(), keep = new Set(items.map(x => x.id));
+  const batch = cloudDb.batch();
+  snap.docs.forEach(d => { if (!keep.has(d.id)) batch.delete(d.ref); });
+  items.forEach(item => { const clean = Object.assign({}, item); delete clean.id; batch.set(col.doc(item.id), clean, { merge: true }); });
+  await batch.commit();
+}
+async function persistCloud() {
+  if (!cloudUser || !cloudReady || cloudBusy) return;
+  cloudBusy = true;
+  try {
+    await Promise.all([replaceCloudCollection('memories', MEM), replaceCloudCollection('history', HIST)]);
+  } catch (e) { console.warn('VEDA cloud sync:', e); cloudStatus('Sync paused. Check your connection and Firestore rules.'); }
+  finally { cloudBusy = false; }
+}
+async function loadCloudData(user) {
+  cloudReady = false;
+  cloudStatus('Syncing your Smart Memory and History…');
+  const base = cloudDb.collection('users').doc(user.uid);
+  const [memSnap, histSnap] = await Promise.all([base.collection('memories').get(), base.collection('history').get()]);
+  const remoteMem = memSnap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+  const remoteHist = histSnap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+  MEM.forEach(x => { if (!x.id) x.id = makeId(); });
+  HIST.forEach(x => { if (!x.id) x.id = makeId(); });
+  const merge = (local, remote) => {
+    const map = new Map();
+    [...remote, ...local].forEach(x => { const old = map.get(x.id); if (!old || Number(x.ts || 0) >= Number(old.ts || 0)) map.set(x.id, x); });
+    return [...map.values()].sort((a,b) => Number(b.ts || 0) - Number(a.ts || 0));
+  };
+  MEM = merge(MEM, remoteMem).slice(0,20);
+  HIST = merge(HIST, remoteHist).slice(0,100);
+  store.set('mem', MEM); store.set('hist', HIST);
+  renderMem(); renderHist();
+  cloudReady = true;
+  await persistCloud();
+  cloudStatus('Signed in as ' + (user.email || 'Google account') + ' · Memory and History sync on.');
+  $('#googleSignIn').hidden = true; $('#googleSignOut').hidden = false;
+}
+function setupCloud() {
+  if (!window.firebase || !firebase.apps) { cloudStatus('Cloud sync could not load. Check your internet connection.'); return; }
+  try {
+    if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+    cloudAuth = firebase.auth(); cloudDb = firebase.firestore();
+    cloudAuth.onAuthStateChanged(async user => {
+      cloudUser = user || null; cloudReady = false;
+      if (!user) {
+        cloudStatus('Not signed in · data stays on this device.');
+        $('#googleSignIn').hidden = false; $('#googleSignOut').hidden = true; return;
+      }
+      try { await loadCloudData(user); }
+      catch (e) { console.warn('VEDA cloud load:', e); cloudStatus('Sign-in is active, but Firestore access is blocked. Update the secure database rules.'); }
+    });
+  } catch (e) { console.warn(e); cloudStatus('Cloud sync setup failed.'); }
+}
+window.VEDAFirebaseNativeToken = async idToken => {
+  try { await cloudAuth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(idToken)); }
+  catch (e) { cloudStatus('Google sign-in failed: ' + (e.message || 'Please try again.')); }
+};
+$('#googleSignIn').onclick = async () => {
+  try {
+    if (!cloudAuth) throw new Error('Firebase is still loading. Try again in a moment.');
+    if (window.VEDAAndroid && window.VEDAAndroid.signInWithGoogle) return window.VEDAAndroid.signInWithGoogle();
+    const provider = new firebase.auth.GoogleAuthProvider();
+    await cloudAuth.signInWithPopup(provider);
+  } catch (e) { cloudStatus(e.message || 'Google sign-in failed.'); }
+};
+$('#googleSignOut').onclick = async () => {
+  try { if (window.VEDAAndroid && window.VEDAAndroid.signOutGoogle) window.VEDAAndroid.signOutGoogle(); await cloudAuth.signOut(); }
+  catch (e) { cloudStatus(e.message || 'Sign-out failed.'); }
+};
+
 /* ---------- helpers ---------- */
 let toastT;
 function toast(msg) { $('#toastTxt').textContent = msg; $('#toast').classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => $('#toast').classList.remove('show'), 2400); }
@@ -534,8 +621,8 @@ $$('[data-agent]').forEach(b => b.onclick = () => { go('chat'); setTimeout(() =>
 
 /* ---------- history & memory (stored on this device) ---------- */
 function addHistory(k, t, s) {
-  HIST.unshift({ k, t: t.length > 38 ? t.slice(0, 38) + '…' : t, s: s.slice(0, 400), ts: Date.now() });
-  HIST = HIST.slice(0, 100); store.set('hist', HIST); renderHist();
+  HIST.unshift({ id: makeId(), k, t: t.length > 38 ? t.slice(0, 38) + '…' : t, s: s.slice(0, 400), ts: Date.now() });
+  HIST = HIST.slice(0, 100); store.set('hist', HIST); renderHist(); persistCloud();
 }
 function renderHist() {
   const q = $('#hSearch').value.toLowerCase(), now = new Date(), day0 = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -550,11 +637,11 @@ function renderHist() {
 }
 $('#hSearch').oninput = renderHist;
 $('#tlWrap').onclick = e => { const b = e.target.closest('.tli'); if (b) b.classList.toggle('open'); };
-$('#clearHist').onclick = () => { if (!HIST.length) return toast('History is already empty'); if (confirm('Clear all saved history on this device?')) { HIST = []; store.set('hist', HIST); renderHist(); toast('History cleared'); } };
+$('#clearHist').onclick = () => { if (!HIST.length) return toast('History is already empty'); if (confirm('Clear all saved history on this device and your signed-in account?')) { HIST = []; store.set('hist', HIST); renderHist(); persistCloud(); toast('History cleared'); } };
 function renderMem() {
   $('#mems').innerHTML = MEM.length ? MEM.map((m, i) => `<article class="mem glass" data-i="${i}"><div class="mh"><span class="tag mono">${esc(m.tag)}</span><time class="mono">${relTime(m.ts)}</time></div><p class="mt">${esc(m.text)}</p><div class="mf"><button class="sbtn" data-m="edit"><i data-lucide="pencil"></i>Edit</button><button class="sbtn danger" data-m="forget"><i data-lucide="trash-2"></i>Forget</button></div></article>`).join('') : '<p class="empty">Nothing saved yet. Tap Add to teach me something about you.</p>'; icons();
 }
-function saveMem() { store.set('mem', MEM); }
+function saveMem() { store.set('mem', MEM); persistCloud(); }
 $('#mems').onclick = e => {
   const b = e.target.closest('[data-m]'); if (!b) return;
   const card = b.closest('.mem'), i = +card.dataset.i, mt = card.querySelector('.mt');
@@ -564,7 +651,7 @@ $('#mems').onclick = e => {
   } else { card.classList.add('leaving'); setTimeout(() => { MEM.splice(i, 1); saveMem(); renderMem(); toast(`${S.name} forgot that`); }, 420); }
 };
 $('#mems').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('mt') && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); e.target.closest('.mem').querySelector('[data-m=edit]').click(); } });
-$('#addMem').onclick = () => { if (MEM.length >= 20) return toast('Memory is full (20). Forget something first.'); MEM.unshift({ tag: 'Note', text: 'New memory', ts: Date.now() }); saveMem(); renderMem(); $('#mems .mem [data-m=edit]').click(); };
+$('#addMem').onclick = () => { if (MEM.length >= 20) return toast('Memory is full (20). Forget something first.'); MEM.unshift({ id: makeId(), tag: 'Note', text: 'New memory', ts: Date.now() }); saveMem(); renderMem(); $('#mems .mem [data-m=edit]').click(); };
 $$('[data-htab]').forEach(b => b.onclick = () => { $$('[data-htab]').forEach(x => x.setAttribute('aria-selected', x === b)); $('#logsPane').hidden = b.dataset.htab !== 'logs'; $('#memPane').hidden = b.dataset.htab !== 'mem'; });
 
 /* ---------- camera vision (live with Gemini; demo scene when no camera) ---------- */
@@ -700,6 +787,7 @@ async function boot() {
   fit(); icons(); renderPersonaMenu(); setAccent(S.accent, false); $('#personaTxt').textContent = PERSONAS[S.persona].label;
   $('#nameIn').value = S.name; $('#wakeIn').value = S.wake; applyName(); syncOrbOpts(); syncStatus(); setState('idle'); renderHist(); renderMem(); clock(); setInterval(clock, 30000);
   addMsg('ai', `Namaste, I'm ${S.name}. Ask me anything in Hindi, Bengali, English or Hinglish. Try “build a website for my café”.`);
+  setupCloud();
   warmUp();
   const app = $('#app'), wrap = $('#orbWrap'), pr = app.getBoundingClientRect(), or = wrap.getBoundingClientRect();
   wrap.style.transition = 'none'; wrap.style.transform = `translateY(${((pr.top + pr.height / 2) - (or.top + or.height / 2)) / (+app.style.zoom || 1)}px)`;
