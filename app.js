@@ -166,10 +166,10 @@ function friendlyError(e) {
 }
 /* opt: source ('chat'|'voice'), mode ('chat'|'build'), image {mime,data}, noHistory */
 function rememberExplicitName(text) {
-  const hasIntent = /(?:remember|yaad\\s+rakh|save\\s+(?:this|it|that)|note\\s+(?:this|it|that)|याद\\s+रख|सहेज)/i.test(text);
+  const hasIntent = /(?:remember|yaad\s+rakh|save\s+(?:this|it|that)|note\s+(?:this|it|that)|याद\s+रख|सहेज)/i.test(text);
   if (!hasIntent) return false;
-  const match = text.match(/(?:my\\s+name\\s+is|mera\\s+naam)\\s+([A-Za-z][A-Za-z'-]{1,23})/i)
-    || text.match(/मेरा\\s+नाम\\s+([\\p{L}][\\p{L}'-]{1,23})/u);
+  const match = text.match(/(?:my\s+name\s+is|mera\s+naam)\s+([A-Za-z][A-Za-z'-]{1,23})/i)
+    || text.match(/मेरा\s+नाम\s+([\p{L}][\p{L}'-]{1,23})/u);
   if (!match) return false;
   const name = match[1].trim();
   const existing = MEM.find(m => m.tag === 'Name');
