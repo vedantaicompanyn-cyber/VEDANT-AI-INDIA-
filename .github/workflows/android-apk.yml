@@ -29,9 +29,9 @@ jobs:
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
         working-directory: android
-      - name: Show debug signing fingerprints
-        run: |
-          keytool -list -v -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android -keypass android
+      - name: Show Android signing report
+        run: gradle --no-daemon signingReport
+        working-directory: android
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
