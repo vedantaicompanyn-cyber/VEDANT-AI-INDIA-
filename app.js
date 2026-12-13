@@ -285,13 +285,20 @@ async function warmUp() {
 /* ---------- speech ---------- */
 const voices = () => ('speechSynthesis' in window ? speechSynthesis.getVoices() : []);
 function speak(text, force) {
-  if ((!force && !S.speak) || !('speechSynthesis' in window)) return Promise.resolve();
+  if (!force && !S.speak) return Promise.resolve();
+  const clean = stripMd(text), L = detectLang(clean);
+  const lang = L === 'HI' ? 'hi-IN' : L === 'BN' ? 'bn-IN' : 'en-IN';
+  // Prefer Android's native TextToSpeech inside the installed VEDA app.
+  if (window.VEDAAndroid && typeof window.VEDAAndroid.speakText === 'function') {
+    try { window.VEDAAndroid.speakText(clean, lang, S.pitch, S.speed, S.whisper ? .25 : 1); return Promise.resolve(); }
+    catch (e) { /* fall through to browser speech */ }
+  }
+  if (!('speechSynthesis' in window)) return Promise.resolve();
   return new Promise(res => {
     try {
       speechSynthesis.cancel();
-      const clean = stripMd(text), L = detectLang(clean);
       const u = new SpeechSynthesisUtterance(clean);
-      u.lang = L === 'HI' ? 'hi-IN' : L === 'BN' ? 'bn-IN' : 'en-IN';
+      u.lang = lang;
       const v = voices().find(x => x.voiceURI === S.voiceURI);
       if (v && v.lang.slice(0, 2) === u.lang.slice(0, 2)) u.voice = v;
       u.pitch = S.pitch; u.rate = S.speed; u.volume = S.whisper ? .25 : 1;
