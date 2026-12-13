@@ -16,6 +16,8 @@ import android.speech.tts.Voice;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
 import android.webkit.WebChromeClient;
+import android.webkit.ValueCallback;
+import android.webkit.WebChromeClient.FileChooserParams;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -26,6 +28,7 @@ public class MainActivity extends Activity {
     private static final String APP_URL = "https://vedantaicompanyn-cyber.github.io/VEDANT-AI-INDIA-/";
     private static final String APP_HOST = "vedantaicompanyn-cyber.github.io";
     private WebView webView;
+    private ValueCallback<Uri[]> pendingFileChooser;
     private PermissionRequest pendingWebPermission;
     private TextToSpeech textToSpeech;
     private boolean ttsReady = false;
@@ -59,6 +62,20 @@ public class MainActivity extends Activity {
             }
         });
         webView.setWebChromeClient(new WebChromeClient() {
+            @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
+                if (pendingFileChooser != null) pendingFileChooser.onReceiveValue(null);
+                pendingFileChooser = filePathCallback;
+                try {
+                    Intent intent = fileChooserParams.createIntent();
+                    startActivityForResult(intent, 43);
+                    return true;
+                } catch (Exception e) {
+                    pendingFileChooser = null;
+                    filePathCallback.onReceiveValue(null);
+                    runOnUiThread(() -> Toast.makeText(MainActivity.this, "File picker unavailable", Toast.LENGTH_SHORT).show());
+                    return false;
+                }
+            }
             @Override public void onPermissionRequest(PermissionRequest request) {
                 runOnUiThread(() -> {
                     boolean camera = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
@@ -87,6 +104,16 @@ public class MainActivity extends Activity {
         Bundle params = new Bundle();
         params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Math.max(0f, Math.min(1f, volume)));
         textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, params, "veda-" + System.currentTimeMillis());
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == 43 && pendingFileChooser != null) {
+            Uri[] results = (resultCode == RESULT_OK && data != null)
+                    ? FileChooserParams.parseResult(resultCode, data) : null;
+            pendingFileChooser.onReceiveValue(results);
+            pendingFileChooser = null;
+        }
     }
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
