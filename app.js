@@ -205,9 +205,34 @@ function rememberExplicitPreference(text) {
   return true;
 }
 
+
+function rememberExplicitCode(text) {
+  const match = text.match(/remember\\s+(?:this\\s+)?code\\s*[:：-]\\s*([A-Za-z0-9][A-Za-z0-9_-]{2,79})/i);
+  if (!match) return false;
+  const code = match[1].trim();
+  const existing = MEM.find(m => m.tag === 'Code');
+  const fact = 'The code the user asked me to remember is ' + code + '.';
+  if (existing) { existing.text = fact; existing.ts = Date.now(); }
+  else MEM.unshift({ tag: 'Code', text: fact, ts: Date.now() });
+  MEM = MEM.slice(0, 20);
+  saveMem();
+  renderMem();
+  toast('Code saved in Smart Memory');
+  return true;
+}
+
 async function ask(text, opt = {}) {
   rememberExplicitName(text);
   rememberExplicitPreference(text);
+  rememberExplicitCode(text);
+  const isCodeQuestion = /what\\s+code\\s+did\\s+i\\s+ask\\s+you\\s+to\\s+remember|which\\s+code\\s+did\\s+i\\s+ask\\s+you\\s+to\\s+remember|maine\\s+kaunsa\\s+code\\s+yaad\\s+rakhne\\s+ko\\s+kaha/i.test(text);
+  const codeMemory = MEM.find(m => m.tag === 'Code' && typeof m.text === 'string');
+  const savedCode = codeMemory && codeMemory.text.match(/remember is\\s+([^.!?]+)/i);
+  if (isCodeQuestion && savedCode) {
+    const reply = 'The code you asked me to remember is ' + savedCode[1].trim() + ', sir.';
+    if (!opt.noHistory) { convo.push({ role: 'user', content: text.slice(0, 2000) }, { role: 'model', content: reply }); while (convo.length > 24) convo.shift(); }
+    return reply;
+  }
   const isPreferenceQuestion = /(?:which|what)\s+(?:language|lang)\s+(?:do\s+i\s+prefer|is\s+my\s+preference)|(?:meri|मेरी)\s+(?:preferred\s+)?language\s+(?:kya\s+hai|क्या\s+है)/i.test(text);
   const preferenceMemory = MEM.find(m => m.tag === 'Preference' && /preferred language/i.test(m.text || ''));
   const savedPreference = preferenceMemory && preferenceMemory.text.match(/preferred language is\s+([^.!?]+)/i);
