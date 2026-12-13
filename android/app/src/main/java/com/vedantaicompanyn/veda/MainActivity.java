@@ -22,6 +22,13 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
+import com.google.android.gms.auth.api.signin.GoogleSignIn;
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions;
+import com.google.android.gms.auth.api.signin.GoogleSignInAccount;
+import com.google.android.gms.common.api.ApiException;
+import com.google.firebase.auth.FirebaseAuth;
+import com.google.firebase.auth.GoogleAuthProvider;
+import com.google.firebase.auth.AuthCredential;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
@@ -32,6 +39,8 @@ public class MainActivity extends Activity {
     private PermissionRequest pendingWebPermission;
     private TextToSpeech textToSpeech;
     private boolean ttsReady = false;
+    private static final int GOOGLE_SIGN_IN_REQUEST = 44;
+    private FirebaseAuth firebaseAuth;
     private String pendingSpeech, pendingLanguage;
     private float pendingPitch = 1f, pendingRate = 1f, pendingVolume = 1f;
 
@@ -48,6 +57,7 @@ public class MainActivity extends Activity {
                 speakNative(text, lang, pitch, rate, volume);
             }
         });
+        firebaseAuth = FirebaseAuth.getInstance();
         webView = new WebView(this);
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
@@ -108,6 +118,25 @@ public class MainActivity extends Activity {
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == GOOGLE_SIGN_IN_REQUEST) {
+            try {
+                GoogleSignInAccount account = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
+                String idToken = account.getIdToken();
+                if (idToken == null) throw new IllegalStateException("Google ID token missing");
+                AuthCredential credential = GoogleAuthProvider.getCredential(idToken, null);
+                firebaseAuth.signInWithCredential(credential).addOnCompleteListener(this, task -> {
+                    if (task.isSuccessful()) {
+                        String token = org.json.JSONObject.quote(idToken);
+                        webView.evaluateJavascript("window.VEDAFirebaseNativeToken && window.VEDAFirebaseNativeToken(" + token + ")", null);
+                    } else {
+                        Toast.makeText(this, "Google sign-in failed", Toast.LENGTH_LONG).show();
+                    }
+                });
+            } catch (Exception e) {
+                Toast.makeText(this, "Google sign-in cancelled or failed", Toast.LENGTH_SHORT).show();
+            }
+            return;
+        }
         if (requestCode == 43 && pendingFileChooser != null) {
             Uri[] results = (resultCode == RESULT_OK && data != null)
                     ? FileChooserParams.parseResult(resultCode, data) : null;
@@ -136,6 +165,28 @@ public class MainActivity extends Activity {
     }
 
     private class VedaAndroidBridge {
+        @JavascriptInterface public void signInWithGoogle() {
+            runOnUiThread(() -> {
+                try {
+                    String clientId = getString(getResources().getIdentifier("default_web_client_id", "string", getPackageName()));
+                    GoogleSignInOptions options = new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                            .requestIdToken(clientId)
+                            .requestEmail()
+                            .build();
+                    Intent signInIntent = GoogleSignIn.getClient(MainActivity.this, options).getSignInIntent();
+                    startActivityForResult(signInIntent, GOOGLE_SIGN_IN_REQUEST);
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Google sign-in unavailable", Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
+        @JavascriptInterface public void signOutGoogle() {
+            runOnUiThread(() -> {
+                firebaseAuth.signOut();
+                GoogleSignIn.getClient(MainActivity.this, new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).build()).signOut();
+            });
+        }
         @JavascriptInterface public boolean openWifiSettings() {
             runOnUiThread(() -> {
                 if (Build.VERSION.SDK_INT >= 29)
