@@ -624,7 +624,11 @@ function fileToImage(file) {
 }
 async function srAsk(prompt) {
   const el = $('#srAns'); el.textContent = 'Reading…';
-  try { el.textContent = await ask(prompt, { source: 'voice', noHistory: true, image: srImage }); } catch (e) { el.textContent = friendlyError(e); }
+  try {
+    const answer = await ask(prompt, { source: 'voice', noHistory: true, image: srImage });
+    el.textContent = answer;
+    await speak(answer);
+  } catch (e) { el.textContent = friendlyError(e); }
 }
 $('#srFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
