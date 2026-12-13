@@ -244,6 +244,12 @@ async function ask(text, opt = {}) {
     if (!opt.noHistory) { convo.push({ role: 'user', content: text.slice(0, 2000) }, { role: 'model', content: reply }); while (convo.length > 24) convo.shift(); }
     return reply;
   }
+  if (isPreferenceQuestion && !savedPreference) {
+    // Do not reconstruct a preference after the user has removed its Smart Memory card.
+    const reply = "I don't have a saved language preference right now, sir.";
+    if (!opt.noHistory) { convo.push({ role: 'user', content: text.slice(0, 2000) }, { role: 'model', content: reply }); while (convo.length > 24) convo.shift(); }
+    return reply;
+  }
   const isNameQuestion = /\bwhat(?:'s| is) my name\b|\bwho am i\b|\bmera naam (?:kya hai|batao)\b|मेरा\s+नाम\s+(?:क्या|बताओ)|मेरा\s+नाम\s+क्या\s+है/i.test(text);
   const nameMemory = MEM.find(m => m.tag === 'Name' && typeof m.text === 'string');
   const savedName = nameMemory && nameMemory.text.match(/(?:user[’']s name is|my name is)\s+([^.!?]+)/i);
