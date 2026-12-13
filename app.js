@@ -185,12 +185,12 @@ function rememberExplicitName(text) {
 
 async function ask(text, opt = {}) {
   rememberExplicitName(text);
-  const isNameQuestion = /\bwhat(?:'s| is) my name\b|\bwho am i\b|मेरा\s+नाम\s+(?:क्या|बताओ)|मेरा\s+नाम\s+क्या\s+है/i.test(text);
+  const isNameQuestion = /\bwhat(?:'s| is) my name\b|\bwho am i\b|\bmera naam (?:kya hai|batao)\b|मेरा\s+नाम\s+(?:क्या|बताओ)|मेरा\s+नाम\s+क्या\s+है/i.test(text);
   const nameMemory = MEM.find(m => m.tag === 'Name' && typeof m.text === 'string');
   const savedName = nameMemory && nameMemory.text.match(/(?:user[’']s name is|my name is)\s+([^.!?]+)/i);
   if (isNameQuestion && savedName) {
     const userName = savedName[1].trim();
-    const reply = /[\\u0900-\\u097F]|\\b(mera|naam|kya|batao)\\b/i.test(text)
+    const reply = /[\u0900-\u097F]|\b(mera|naam|kya|batao)\b/i.test(text)
       ? 'Aapka naam ' + userName + ' hai, sir.'
       : 'Your name is ' + userName + ', sir.';
     if (!opt.noHistory) {
