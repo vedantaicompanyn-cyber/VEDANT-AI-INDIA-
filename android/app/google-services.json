@@ -22,6 +22,14 @@
           }
         },
         {
+          "client_id": "73980822768-rt10879jcdlk4o5gehu9r10mvecgh52e.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.vedantaicompanyn.veda",
+            "certificate_hash": "d4a42e1e5ecca3647e3f92ddf580bd77d25329b1"
+          }
+        },
+        {
           "client_id": "73980822768-5hcr9bkkiqkh8g4of1e4ki9on14nn5jh.apps.googleusercontent.com",
           "client_type": 3
         }
