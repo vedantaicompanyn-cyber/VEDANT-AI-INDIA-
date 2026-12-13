@@ -129,11 +129,13 @@ public class MainActivity extends Activity {
                         String token = org.json.JSONObject.quote(idToken);
                         webView.evaluateJavascript("window.VEDAFirebaseNativeToken && window.VEDAFirebaseNativeToken(" + token + ")", null);
                     } else {
-                        Toast.makeText(this, "Google sign-in failed", Toast.LENGTH_LONG).show();
+                        String reason = task.getException() == null ? "Unknown Firebase error" : task.getException().getClass().getSimpleName() + ": " + task.getException().getMessage();
+                        Toast.makeText(this, "Firebase sign-in failed: " + reason, Toast.LENGTH_LONG).show();
                     }
                 });
             } catch (Exception e) {
-                Toast.makeText(this, "Google sign-in cancelled or failed", Toast.LENGTH_SHORT).show();
+                String reason = e instanceof ApiException ? "Google status code " + ((ApiException) e).getStatusCode() : e.getClass().getSimpleName() + ": " + e.getMessage();
+                Toast.makeText(this, "Google sign-in error: " + reason, Toast.LENGTH_LONG).show();
             }
             return;
         }
