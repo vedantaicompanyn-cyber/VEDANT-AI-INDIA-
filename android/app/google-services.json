@@ -14,19 +14,11 @@
       },
       "oauth_client": [
         {
-          "client_id": "73980822768-4qt8rmon1rte9sgkepiu357u40q665tp.apps.googleusercontent.com",
+          "client_id": "73980822768-4kc79v20a5gdmnjn3rbs9a72s5cauhk8.apps.googleusercontent.com",
           "client_type": 1,
           "android_info": {
             "package_name": "com.vedantaicompanyn.veda",
-            "certificate_hash": "2321fbaac5f389d278c1c4e742d1e05282d67d7f"
-          }
-        },
-        {
-          "client_id": "73980822768-rt10879jcdlk4o5gehu9r10mvecgh52e.apps.googleusercontent.com",
-          "client_type": 1,
-          "android_info": {
-            "package_name": "com.vedantaicompanyn.veda",
-            "certificate_hash": "d4a42e1e5ecca3647e3f92ddf580bd77d25329b1"
+            "certificate_hash": "da89e80f949deddccad913ab24e3156dd97202a5"
           }
         },
         {
