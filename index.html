@@ -4,83 +4,240 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#050508">
-<meta name="description" content="VEDA — VEDANT AI INDIA mobile assistant prototype">
-<title>VEDA — VEDANT AI INDIA</title>
+<meta name="description" content="VEDA by VEDANT AI INDIA: a calm, multilingual, voice-first AI assistant.">
+<title>VEDA — Mobile AI Super-Assistant</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="styles.css">
+<script defer src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script defer src="config.js"></script>
+<script defer src="app.js"></script>
 </head>
 <body>
-<div class="boot" id="boot" aria-label="VEDA startup sequence"><div class="boot-inner"><div class="boot-brand">VEDANT AI INDIA</div><div class="boot-orb"></div><div class="boot-lines">&gt; NEURAL CORE &amp; SMART MEMORY ... ONLINE<br>&gt; VOICE PRINT BIOMETRIC LOCK ... ARMED<br>&gt; GEMINI LIVE + OFFLINE ENGINE ... READY</div></div></div>
-<div class="app">
-<header class="topbar">
-<div class="engine-wrap"><button class="pill glass engine" id="engineBtn" aria-label="Switch AI engine"><i class="dot"></i><span id="engineName">GEMINI LIVE</span>⌄</button><span class="mini-badge" id="languageBadge">AUTO · HI</span></div>
-<button class="pill glass persona" id="personaBtn">J.A.R.V.I.S. ⌄</button>
-<button class="iconbtn" id="settingsBtn" aria-label="Open Studio and Security settings">⚙</button>
-</header>
-<div class="brandline"><b>VEDA</b> <span>·</span> PERSONAL AI</div>
-<main>
-<section class="screen active home" id="home">
-<div class="statusrow"><span class="status glass">◉ VOICE LOCK · DEMO</span><span class="status glass">⌁ WAKE WORD · DEMO</span></div>
-<div class="orb-wrap"><div class="orb" id="orb"><div class="orb-core"></div></div></div>
-<div class="orb-label" id="orbLabel">NEURAL CORE · IDLE</div>
-<div class="subtitle" id="subtitle">Ready when you are. Tap the central mic to begin.</div>
-<div class="quickrow"><button class="chip" data-demo="Camera Vision">◉ Camera Vision</button><button class="chip" data-demo="Screen Read">▣ Screen Read</button></div>
-<p class="note">Prototype mode: voice lock, wake-word, camera vision and screen reading are visual demonstrations until connected to supported services and permissions.</p>
-</section>
-<section class="screen" id="chat">
-<div class="section-head"><h2>Conversation</h2><small>VEDA · TEXT MODE</small></div>
-<div class="chatlog" id="chatlog"><div class="bubble ai">Namaste. I’m VEDA. What would you like to create or explore today?<div class="bubble-actions"><button data-action="speak">Speak</button><button data-action="copy">Copy</button></div></div></div>
-<div class="composer glass"><textarea id="messageInput" rows="1" placeholder="Message VEDA…" aria-label="Message VEDA"></textarea><button class="send" id="sendBtn" aria-label="Send message">↑</button></div>
-</section>
-<section class="screen" id="tools">
-<div class="section-head"><h2>Tools & Agents</h2><small>CONTROL HUB</small></div>
-<p class="note">Choose a capability to preview its workflow. Device and social actions are simulations in this web prototype.</p>
-<div class="section-head"><h2>Phone controls</h2><small>DEVICE</small></div>
-<div class="gridtools">
-<button class="toolcard glass" data-tool="Wi-Fi"><span class="emoji">⌁</span><strong>Wi-Fi</strong><small>Device setting · requires Android integration</small></button>
-<button class="toolcard glass" data-tool="Torch"><span class="emoji">☼</span><strong>Torch</strong><small>Flashlight · requires device permission</small></button>
-<button class="toolcard glass" data-tool="Bluetooth"><span class="emoji">ᛒ</span><strong>Bluetooth</strong><small>Connectivity · native integration required</small></button>
-<button class="toolcard glass" data-tool="Volume"><span class="emoji">◖</span><strong>Volume</strong><small>Audio controls · native integration required</small></button>
-<button class="toolcard glass wide" data-tool="Open App"><span class="emoji">▣</span><strong>Open App</strong><small>Launch an installed app through supported Android intents.</small></button>
+<div class="phone app boot" id="app">
+  <div class="ambient" aria-hidden="true"></div>
+
+  <div class="sb mono" aria-hidden="true"><span id="clock">9:41</span><span class="r"><i data-lucide="signal"></i><i data-lucide="wifi"></i><i data-lucide="battery-full"></i></span></div>
+
+  <!-- Dynamic floating pill -->
+  <div class="island" id="island" role="status" aria-live="polite">
+    <div class="irow">
+      <span class="idot"></span>
+      <div class="itext"><p><b data-name>VEDA</b> • <span id="iTxt">Working…</span></p><div class="ibar"><i id="iBar"></i></div></div>
+      <button class="ictl" id="iExpand" aria-label="Expand task details"><i data-lucide="maximize-2"></i></button>
+      <button class="ictl" id="iStop" aria-label="Stop task"><i data-lucide="square"></i></button>
+    </div>
+    <div class="isteps"><div><ol id="iSteps"></ol></div></div>
+  </div>
+
+  <!-- Header -->
+  <header class="top">
+    <button class="pill glass" id="engineBtn" aria-label="Toggle voice engine">
+      <span class="dot" id="engineDot"></span><span id="engineTxt">Gemini</span><span class="badge mono" id="langBadge">AUTO·EN</span>
+    </button>
+    <button class="pill glass" id="personaBtn" aria-haspopup="menu" aria-expanded="false" aria-controls="pmenu">
+      <span class="dot"></span><span id="personaTxt">J.A.R.V.I.S.</span><i data-lucide="chevron-down"></i>
+    </button>
+    <button class="ibtn glass" id="settingsBtn" aria-label="Open studio and security settings"><i data-lucide="settings-2"></i></button>
+  </header>
+
+  <main class="screens">
+    <!-- HOME -->
+    <section class="screen active" id="home" aria-label="Home">
+      <div class="vstatus glass chrome" id="vstatus"><i data-lucide="shield-check"></i><span id="vsTxt">Voice Lock · Preview</span><i class="sep"></i><span id="wakeTxt">Tap to talk</span></div>
+      <div class="stage">
+        <div class="orb-wrap" id="orbWrap" role="button" tabindex="0" aria-label="Talk to assistant">
+          <div class="orb nebula spawn" id="orb">
+            <div class="halo"></div>
+            <canvas id="wave" width="520" height="520"></canvas>
+            <div class="ring r1"></div><div class="ring r2"></div><div class="ring r3"></div>
+            <div class="core"></div>
+          </div>
+        </div>
+        <div class="slabel mono chrome"><span class="dot" id="stateDot"></span><span id="stateTxt">Idle</span></div>
+        <div class="subs chrome" aria-live="polite">
+          <p class="sub-user" id="subUser"></p>
+          <p class="sub-ai" id="subAi" data-hint="Tap the orb or the mic to talk"></p>
+        </div>
+      </div>
+      <div class="quick chrome">
+        <button class="qpill glass" id="visionBtn"><i data-lucide="camera"></i>Camera Vision</button>
+        <button class="qpill glass" id="readBtn"><i data-lucide="scan-text"></i>Screen Read</button>
+      </div>
+    </section>
+
+    <!-- CHAT -->
+    <section class="screen" id="chat" aria-label="Chat">
+      <div class="msgs" id="msgs" aria-live="polite"></div>
+      <div class="chips" id="chatChips">
+        <button class="chip glass" data-p="Build a website for my café"><i data-lucide="globe"></i>Build a café website</button>
+        <button class="chip glass" data-p="Create a todo app"><i data-lucide="app-window"></i>Create a todo app</button>
+        <button class="chip glass" data-p="Aaj ka mausam kaisa hai?"><i data-lucide="cloud-sun"></i>Aaj ka mausam?</button>
+        <button class="chip glass" data-p="Tell me a joke"><i data-lucide="laugh"></i>Tell me a joke</button>
+      </div>
+      <form class="composer glass" id="composer">
+        <label for="chatIn" class="sr-only">Message</label>
+        <input id="chatIn" autocomplete="off" placeholder="Message VEDA…">
+        <button type="button" class="cbtn" id="chatMic" aria-label="Speak instead"><i data-lucide="audio-lines"></i></button>
+        <button type="submit" class="cbtn send" id="sendBtn" aria-label="Send" disabled><i data-lucide="arrow-up"></i></button>
+      </form>
+    </section>
+
+    <!-- TOOLS -->
+    <section class="screen" id="tools" aria-label="Tools">
+      <h2 class="sec mono">Phone Control <span>Preview</span></h2>
+      <div class="bento">
+        <button class="tile glass on" data-toggle="Wi-Fi" aria-pressed="true"><i data-lucide="wifi"></i>Wi-Fi</button>
+        <button class="tile glass" data-toggle="Torch" aria-pressed="false"><i data-lucide="flashlight"></i>Torch</button>
+        <button class="tile glass on" data-toggle="Bluetooth" aria-pressed="true"><i data-lucide="bluetooth"></i>Bluetooth</button>
+        <button class="tile glass" id="openApp"><i data-lucide="app-window"></i>Open App</button>
+        <div class="wide-tile glass"><i data-lucide="volume-2" id="volIc"></i><label for="vol" class="sr-only">Volume</label><input type="range" id="vol" min="0" max="100" value="62"><output id="volOut" class="mono">62%</output></div>
+      </div>
+
+      <h2 class="sec mono">Social &amp; Message Autopilot <span>Sample data</span></h2>
+      <div class="card glass">
+        <div class="ch"><div class="ic"><i data-lucide="message-circle"></i></div><div class="ct"><h3>WhatsApp Agent</h3><p>Send, summarise and smart auto-reply</p></div><button class="sw" role="switch" aria-checked="true" aria-label="WhatsApp smart auto-reply" data-sw="WhatsApp auto-reply"></button></div>
+        <div class="sum"><span><b>Mom</b> — asked if you&apos;re coming for dinner Sunday.</span><span><b>Team Design</b> — review moved to 2:30 PM.</span><span><b>Rahul</b> — sent 3 memes, wants to play tonight.</span></div>
+        <div style="display:flex;gap:8px"><button class="btn primary grow" id="waSend"><i data-lucide="send"></i>Send message</button><button class="btn grow" id="waSum"><i data-lucide="list"></i>Summaries</button></div>
+      </div>
+      <div class="grid2" style="margin-top:10px">
+        <div class="mini glass"><div class="top-r"><div class="ic"><i data-lucide="at-sign"></i></div><button class="sw" role="switch" aria-checked="true" aria-label="Instagram DM auto-reply" data-sw="Instagram DM auto-reply"></button></div><div><h4>Instagram DMs</h4><p>Auto-replies in your tone. 12 handled today.</p></div></div>
+        <div class="mini glass"><div class="top-r"><div class="ic"><i data-lucide="messages-square"></i></div><button class="sw" role="switch" aria-checked="false" aria-label="AI comment replies" data-sw="AI comment replies"></button></div><div><h4>Comment AI</h4><p>Smart replies to comments on your posts.</p></div></div>
+      </div>
+
+      <h2 class="sec mono">AI Agents</h2>
+      <div class="grid2">
+        <button class="agent glass" data-agent="Create an expense tracker app"><div class="ic"><i data-lucide="smartphone"></i></div><div class="foot"><div><h4>App Builder</h4><p>Idea to working app</p></div><span class="go"><i data-lucide="arrow-up-right"></i></span></div></button>
+        <button class="agent glass" data-agent="Build a website for my photography studio"><div class="ic"><i data-lucide="globe"></i></div><div class="foot"><div><h4>Website Maker</h4><p>Live preview + code</p></div><span class="go"><i data-lucide="arrow-up-right"></i></span></div></button>
+        <button class="agent glass" data-agent="Help me debug this code: TypeError undefined is not a function"><div class="ic"><i data-lucide="code"></i></div><div class="foot"><div><h4>Coding Assistant</h4><p>Debug, explain, refactor</p></div><span class="go"><i data-lucide="arrow-up-right"></i></span></div></button>
+        <button class="agent glass" data-agent="Explain photosynthesis step by step for my exam"><div class="ic"><i data-lucide="graduation-cap"></i></div><div class="foot"><div><h4>Study &amp; Research</h4><p>Notes, summaries, quizzes</p></div><span class="go"><i data-lucide="arrow-up-right"></i></span></div></button>
+      </div>
+    </section>
+
+    <!-- HISTORY -->
+    <section class="screen" id="history" aria-label="History and Memory">
+      <div class="seg glass" role="tablist">
+        <button role="tab" aria-selected="true" data-htab="logs">Chat &amp; Voice</button>
+        <button role="tab" aria-selected="false" data-htab="mem">Smart Memory</button>
+      </div>
+      <div id="logsPane">
+        <div class="search glass"><i data-lucide="search"></i><label for="hSearch" class="sr-only">Search history</label><input id="hSearch" placeholder="Search conversations"></div>
+        <div id="tlWrap"></div>
+        <button class="btn" id="clearHist" style="width:100%;margin-top:14px"><i data-lucide="trash-2"></i>Clear history</button>
+      </div>
+      <div id="memPane" hidden>
+        <h2 class="sec mono">What <span data-name>VEDA</span> remembers <button class="sbtn" id="addMem"><i data-lucide="plus"></i>Add</button></h2>
+        <p class="note" style="margin:0 4px 10px">Memories stay on this device. They are sent to the AI together with your chats so replies feel personal.</p>
+        <div class="mems" id="mems"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Dock -->
+  <nav class="dock glass" aria-label="Primary">
+    <button class="dbtn" data-tab="home" aria-current="page"><i data-lucide="house"></i>Home</button>
+    <button class="dbtn" data-tab="chat"><i data-lucide="message-square"></i>Chat</button>
+    <button class="mic" id="micBtn" aria-label="Activate voice"><i data-lucide="mic"></i></button>
+    <button class="dbtn" data-tab="tools"><i data-lucide="layout-grid"></i>Tools</button>
+    <button class="dbtn" data-tab="history"><i data-lucide="history"></i>History</button>
+  </nav>
+
+  <!-- Persona menu -->
+  <div class="pmenu" id="pmenu" role="menu" aria-label="Persona"></div>
+
+  <div class="toast" id="toast" role="status"><i data-lucide="sparkles"></i><span id="toastTxt"></span></div>
+  <div class="scrim" id="scrim"></div>
+
+  <!-- Settings drawer -->
+  <aside class="drawer" id="drawer" aria-label="Studio and security settings" aria-hidden="true">
+    <div class="dhead"><h2>Studio</h2><button class="ibtn glass" id="closeDrawer" aria-label="Close settings"><i data-lucide="x"></i></button></div>
+
+    <p class="dsec mono">Assistant</p>
+    <label for="nameIn" class="row" style="border:0;padding-bottom:6px"><span>Assistant name<small>Shown everywhere in the app</small></span></label>
+    <input class="field" id="nameIn" maxlength="14" value="VEDA">
+
+    <p class="dsec mono">Theme Glow</p>
+    <div class="swatches" id="swatches"></div>
+    <p class="dsec mono">Orb Style</p>
+    <div class="opts" id="orbOpts">
+      <button class="opt" data-orb="nebula" aria-pressed="true">Nebula</button>
+      <button class="opt" data-orb="reactor" aria-pressed="false">Reactor</button>
+      <button class="opt" data-orb="minimal" aria-pressed="false">Minimal</button>
+    </div>
+
+    <p class="dsec mono">Voice &amp; Language</p>
+    <div class="opts four" id="langOpts" aria-label="Speech language"></div>
+    <select class="field" id="voiceSel" aria-label="Device voice"></select>
+    <div class="slider-row"><span>Pitch</span><input type="range" id="pitch" min="0.5" max="1.5" step="0.05" value="1" aria-label="Voice pitch"><output id="pitchOut" class="mono">1.0</output></div>
+    <div class="slider-row"><span>Speed</span><input type="range" id="speed" min="0.6" max="1.6" step="0.05" value="1" aria-label="Voice speed"><output id="speedOut" class="mono">1.0</output></div>
+    <div class="row"><div class="lr"><i data-lucide="moon"></i><span>Whisper Mode<small>Low-volume replies for late nights</small></span></div><button class="sw" role="switch" aria-checked="false" id="whisperSw" aria-label="Whisper mode"></button></div>
+    <div class="row"><div class="lr"><i data-lucide="volume-2"></i><span>Speak voice replies<small>Spoken with your device voice</small></span></div><button class="sw" role="switch" aria-checked="false" id="speakSw" aria-label="Speak replies aloud"></button></div>
+    <div style="padding-top:12px"><button class="btn grow" id="previewVoice" style="width:100%"><i data-lucide="play"></i>Preview voice</button></div>
+
+    <p class="dsec mono">Voice Biometric Lock</p>
+    <p class="note">Preview only. Real speaker verification needs a native app and a secure backend.</p>
+    <div class="row"><div class="lr"><i data-lucide="fingerprint"></i><span>Owner-only commands<small>Ignores voices that don&apos;t match your print</small></span></div><button class="sw" role="switch" aria-checked="true" id="lockSw" aria-label="Voice biometric lock"></button></div>
+    <div class="row"><div class="lr"><div class="vp" id="vp"></div><span><span id="vpTxt">Voice print enrolled</span><small>Preview · not real verification</small></span></div><button class="sbtn" id="enroll"><i data-lucide="rotate-ccw"></i>Re-train</button></div>
+    <div style="padding-top:12px"><button class="btn" id="guestTest" style="width:100%"><i data-lucide="user-x"></i>Simulate a guest voice (demo)</button></div>
+
+    <p class="dsec mono">Wake-Word &amp; Gestures</p>
+    <label for="wakeIn" class="row" style="border:0;padding-bottom:6px"><span>Wake-word<small>Always-on wake-word needs the native app. Press Space to talk.</small></span></label>
+    <input class="field" id="wakeIn" maxlength="24" value="Hey VEDA">
+    <div class="row"><div class="lr"><i data-lucide="vibrate"></i><span>Shake to wake</span></div><button class="sw" role="switch" aria-checked="true" id="shakeSw" aria-label="Shake to wake"></button></div>
+    <div class="row"><div class="lr"><i data-lucide="smartphone"></i><span>Flip phone to mute<small>Native app only</small></span></div><button class="sw" role="switch" aria-checked="true" id="flipSw" aria-label="Flip to mute"></button></div>
+  </aside>
+
+  <!-- Bottom sheet -->
+  <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-hidden="true"><div class="grab"></div><div id="sheetBody"></div></div>
+
+  <!-- Camera Vision -->
+  <div class="overlay" id="vision" role="dialog" aria-label="Camera Vision" aria-hidden="true">
+    <video class="feed" id="video" autoplay playsinline muted hidden></video>
+    <img class="feed" id="demoImg" src="./img/desk.png" alt="Camera view of a desk with a coffee mug, an open notebook and a sticky note">
+    <div class="shade"></div>
+    <div class="ov-top"><span class="pill glass"><span class="dot"></span>Camera Vision · Live</span><span class="demo-tag mono" id="demoTag">DEMO SCENE</span><button class="ibtn glass" data-close="vision" aria-label="Close camera"><i data-lucide="x"></i></button></div>
+    <div class="ret scanning" id="ret"><i></i><i></i><i></i><i></i><div class="scanline"></div></div>
+    <span class="det" style="left:10%;top:30%">Ceramic mug</span>
+    <span class="det" style="left:44%;top:40%">Notebook · handwriting</span>
+    <span class="det" style="left:56%;top:24%">Sticky note</span>
+    <div class="ov-bottom">
+      <div class="answer glass" aria-live="polite"><p class="who mono"><span data-name>VEDA</span> · Vision</p><p id="visAns">Scanning the scene…</p></div>
+      <div class="chips" style="padding:0">
+        <button class="chip glass" data-vq="what">What is this?</button>
+        <button class="chip glass" data-vq="read">Read the text</button>
+        <button class="chip glass" data-vq="remind">Save to memory</button>
+        <button class="chip glass" data-vq="translate">Translate to Hindi</button>
+      </div>
+      <div class="ov-ctl"><span class="demo-tag mono">Point &amp; ask</span><button class="shutter" id="shutter" aria-label="Analyze frame"><i></i></button><span class="demo-tag mono" id="objTag">AI · Demo</span></div>
+    </div>
+  </div>
+
+  <!-- Screen Read -->
+  <div class="overlay" id="screenread" role="dialog" aria-label="Screen Read" aria-hidden="true">
+    <div class="ov-top"><span class="pill glass"><span class="dot"></span>Screen Read</span><span class="demo-tag mono" id="srTag">DEMO</span><button class="ibtn glass" data-close="screenread" aria-label="Close screen read"><i data-lucide="x"></i></button></div>
+    <div class="capture" id="capture">
+      <div class="bar"><span class="av">AK</span><span>Arjun (Manager)<br><small style="color:var(--muted);font-size:11px">online</small></span></div>
+      <div class="cm"><p>Hey, did the client deck go out?</p><p>Need the final numbers by 5 PM today, they&apos;re presenting tomorrow morning.</p><p class="me">Working on it!</p><p>Also check the Q3 revenue slide, it looks off.</p></div>
+      <div class="scanline"></div>
+    </div>
+    <div class="ov-bottom">
+      <div class="answer glass" aria-live="polite"><p class="who mono"><span data-name>VEDA</span> · Screen Read</p><p id="srAns">Reading your screen…</p></div>
+      <div style="display:flex;gap:8px"><button class="btn grow" data-sr="explain"><i data-lucide="lightbulb"></i>Explain</button><button class="btn grow" data-sr="draft"><i data-lucide="pen-line"></i>Draft reply</button><button class="btn primary grow" data-sr="upload"><i data-lucide="image-up"></i>Upload</button><button class="btn" data-sr="copy" aria-label="Copy answer"><i data-lucide="copy"></i></button></div><input type="file" id="srFile" accept="image/*" hidden>
+    </div>
+  </div>
+
+  <!-- Splash -->
+  <div id="splash" aria-hidden="true">
+    <p class="brand mono" id="brand" data-name>VEDA</p>
+    <div class="lines mono">
+      <p class="line">&gt; NEURAL CORE &amp; SMART MEMORY ... <em>ONLINE</em></p>
+      <p class="line">&gt; VOICE PRINT BIOMETRIC LOCK ... <em>PREVIEW</em></p>
+      <p class="line">&gt; GEMINI CLOUD ENGINE ... <em>READY</em></p>
+    </div>
+  </div>
 </div>
-<div class="section-head"><h2>Social autopilot</h2><small>ASSISTED WORKFLOWS</small></div>
-<div class="gridtools">
-<button class="toolcard glass" data-tool="WhatsApp Agent"><span class="emoji">◉</span><strong>WhatsApp Agent</strong><small>Draft and review messages before sending.</small></button>
-<button class="toolcard glass" data-tool="Instagram Agent"><span class="emoji">◎</span><strong>Instagram Agent</strong><small>Plan captions and social content.</small></button>
-</div>
-<div class="section-head"><h2>Specialist agents</h2><small>AI WORKSPACE</small></div>
-<div class="gridtools">
-<button class="toolcard glass" data-tool="App Builder"><span class="emoji">▦</span><strong>App Builder</strong><small>Plan and prototype mobile apps.</small></button>
-<button class="toolcard glass" data-tool="Website Maker"><span class="emoji">⌘</span><strong>Website Maker</strong><small>Design and build web experiences.</small></button>
-<button class="toolcard glass" data-tool="Coding Assistant"><span class="emoji">〈/〉</span><strong>Coding Assistant</strong><small>Explain, write and debug code.</small></button>
-<button class="toolcard glass" data-tool="Study / Research"><span class="emoji">⌕</span><strong>Study / Research</strong><small>Organize learning and research tasks.</small></button>
-</div>
-</section>
-<section class="screen" id="history">
-<div class="section-head"><h2>History & Memory</h2><small>YOUR SPACE</small></div>
-<div class="segmented"><button class="tab selected" id="historyTab">Chat / Voice</button><button class="tab" id="memoryTab">Smart Memory</button></div>
-<div id="historyContent"><div class="memory glass"><p>Your recent conversations will appear here when history storage is connected.</p><small>Nothing stored in this prototype session yet.</small></div></div>
-</section>
-</main>
-</div>
-<nav class="dock glass" aria-label="Main navigation">
-<button class="nav active" data-screen="home"><span class="ico">⌂</span>Home</button>
-<button class="nav" data-screen="chat"><span class="ico">▤</span>Chat</button>
-<button class="nav mic" id="micBtn" aria-label="Start voice listening">🎙</button>
-<button class="nav" data-screen="tools"><span class="ico">✣</span>Tools</button>
-<button class="nav" data-screen="history"><span class="ico">◷</span>History</button>
-</nav>
-<div class="drawer-backdrop" id="drawerBackdrop"><aside class="drawer glass" role="dialog" aria-modal="true" aria-label="Studio and Security settings"><button class="iconbtn close" id="closeSettings" aria-label="Close settings">×</button><h2>Studio & Security</h2>
-<div class="setting"><label>Accent theme</label><div class="swatches"><button class="swatch" style="background:#00f0ff" data-theme="#00f0ff" aria-label="Cyan theme"></button><button class="swatch" style="background:#ffb800" data-theme="#ffb800" aria-label="Gold theme"></button><button class="swatch" style="background:#ff2a85" data-theme="#ff2a85" aria-label="Rose theme"></button><button class="swatch" style="background:#00e676" data-theme="#00e676" aria-label="Emerald theme"></button><button class="swatch" style="background:#fff" data-theme="#ffffff" aria-label="Monochrome theme"></button></div></div>
-<div class="setting"><label for="languageSelect">Language mode · demo</label><select id="languageSelect"><option value="auto">Auto detect</option><option value="hi">Hindi</option><option value="en">English</option><option value="hinglish">Hinglish</option></select><small class="setting-help">Automatic language detection needs a connected speech or AI service.</small></div>
-<div class="setting"><label for="personaSelect">Assistant persona</label><select id="personaSelect"><option>J.A.R.V.I.S.</option><option>Best Friend</option><option>Caring Companion</option><option>Shayarana</option><option>Teacher / Mentor</option><option>Nautanki / Comedy</option></select></div>
-<div class="setting"><label for="voiceSpeed">Voice speed · demo</label><input id="voiceSpeed" type="range" min=".7" max="1.4" step=".1" value="1"></div>
-<div class="setting"><label><input type="checkbox" id="moodSyncToggle"> Auto-Mood Sync · demo preference</label><small class="setting-help">Mood sensing is not active; this only stores your UI preference during this session.</small></div>
-<div class="setting"><label><input type="checkbox" id="whisperToggle"> Whisper Mode preference</label></div>
-<div class="setting"><label>Security status</label><small style="color:var(--muted)">Voice biometric lock and wake-word are not configured in this prototype.</small></div>
-<p class="note">Theme and persona preferences apply locally while this page remains open. Persistent settings and secure biometric enrollment need a production implementation.</p>
-</aside></div>
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script src="config.js"></script>
-<script src="app.js" defer></script>
 </body>
 </html>

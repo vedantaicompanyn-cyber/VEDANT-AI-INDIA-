@@ -12,33 +12,24 @@
 
 **VEDA** is the personal AI assistant experience at the heart of **VEDANT AI INDIA**. The project aims to bring multilingual conversation, voice interaction, camera and screen understanding, Android automation, social workflows, and app/website creation into a calm, frosted-glass interface.
 
-The current repository is a UI prototype. Cloud AI, offline intelligence, biometric voice verification, device controls, social automation, and live vision require separate services, native Android permissions, and backend integrations before they can work as real features.
+The repository now contains a working web app: a premium mobile-first UI connected to a Gemini-powered backend. Chat, voice conversation, camera/screenshot vision, the live website/app builder, personas, memory and history are real. Phone control, WhatsApp/Instagram automation, biometric voice lock, offline engine and always-on wake-word are clearly labelled previews because they need a native Android app and extra services.
 
-## 🚀 Product Features
+## 🚀 What works today
 
-### 🧠 Intelligence & Voice Experience
-- Dual-engine interface for Gemini Live and an offline engine.
-- Hindi, Bengali, English, and Hinglish language experience.
-- Persona selector: J.A.R.V.I.S., Best Friend, Caring Companion, Shayarana, Teacher/Mentor, and Nautanki/Comedy.
-- Auto-Mood Sync setting concept.
-- Whisper-mode preference and voice-style controls.
-- Voice biometric lock and wake-word concepts, pending secure native implementation.
-
-### 👁️ Vision & Live Builders
-- Camera Vision entry point for asking questions about objects, documents, and problems.
-- Screen Read entry point for understanding on-screen content.
-- App and website builder preview cards within Chat.
-- Export and live sandbox workflows planned for a connected build service.
-
-### 📱 Phone & Social Automation
-- Planned Android controls: Wi-Fi, Torch, Bluetooth, Volume, and app launching.
-- Planned WhatsApp and Instagram assistant workflows.
-- Floating task-status pill concept for background actions.
-
-### 🗄️ Smart Memory Vault
-- Conversation and voice-history areas.
-- Editable and forgettable memory-card interface.
-- Memory persistence and account controls require a secure backend.
+| Feature | Status |
+|---|---|
+| Chat with Gemini in Hindi, Bengali, English and Hinglish (replies follow your language) | ✅ Real |
+| Voice conversation: speak, get a spoken reply (Chrome/Android; uses the browser's speech services) | ✅ Real |
+| 6 personas (J.A.R.V.I.S., Best Friend, Caring Companion, Shayarana, Teacher, Nautanki) that change the AI's tone | ✅ Real |
+| Auto-Mood Sync: switches persona from what you ask | ✅ Real (text based) |
+| Camera Vision: point your camera and ask (needs camera permission) | ✅ Real |
+| Screen Read: upload a screenshot and ask about it | ✅ Real |
+| Live Builder: ask for a website or app, get a sandboxed live preview plus downloadable code | ✅ Real |
+| Smart Memory: saved facts are sent with your chats; stored only on your device | ✅ Real |
+| Searchable chat/voice history, stored only on your device | ✅ Real |
+| Themes, orb styles, voice, pitch, speed and Whisper Mode | ✅ Real |
+| Phone control tiles, WhatsApp/Instagram agents, floating task pill | 🧪 Preview (native app needed) |
+| Voice biometric lock, always-on wake-word, flip-to-mute, offline engine | 🧪 Preview (native app needed) |
 
 ## 🎨 UI / UX Architecture
 
@@ -72,18 +63,21 @@ These are intended integration options, not claims that the services are already
 ## 📂 Project Structure
 
 ```text
-├── index.html       # Mobile-first interactive UI prototype
-├── styles.css       # Planned separated visual styles
-├── app.js           # Planned separated interaction logic
+├── index.html             # App markup (phone-frame on desktop, full screen on mobile)
+├── styles.css             # Glassmorphism, themes, orb and motion
+├── app.js                 # Orb, chat, voice, vision, builder, memory, settings
+├── config.js              # Public API_BASE_URL (never put secrets here)
+├── manifest.webmanifest   # Add-to-home-screen metadata
+├── icon.svg               # App icon
+├── img/desk.png           # Demo scene for Camera Vision when no camera is available
 ├── server/
-│   ├── server.js    # Node.js Gemini API proxy (API key stays server-side)
-│   ├── package.json # Backend runtime configuration
-│   └── .env.example # Required private environment variables
-├── BLUEPRINT.md     # Product and implementation specification
-└── README.md        # Project documentation
+│   ├── server.js          # Node.js Gemini proxy (API key stays server-side)
+│   ├── package.json
+│   └── .env.example       # Private environment variables
+├── render.yaml            # One-click Render blueprint for the API
+├── BLUEPRINT.md           # Product and design specification
+└── README.md
 ```
-
-The current prototype may keep its styles and scripts inside `index.html`. The separated files above describe the intended maintainable project structure.
 
 ## 🚀 Quick Start
 
@@ -105,11 +99,11 @@ npm start
 
 Set `GEMINI_API_KEY` as a private environment variable before starting the server. For local development, serve the frontend from an HTTP origin and set that exact origin in `ALLOWED_ORIGINS`. The frontend calls `/api/chat` by default. For separate hosts, set the public `API_BASE_URL` value in `config.js` to your backend origin (for example, `https://api.example.com`); this value is not a secret. GitHub Pages can host only the static frontend; it does not run this Node.js backend.
 
-## 🔐 Prototype & Integration Notice
+## 🔐 Privacy, Security & Integration Notice
 
-This repository documents and demonstrates the user interface. Features such as real Gemini Live conversations, offline AI, biometric voice authentication, always-on wake-word detection, camera streaming, screen capture, Android system controls, WhatsApp/Instagram automation, and background execution are **not activated by the UI alone**. They require appropriate APIs, permissions, native application components, backend services, and security review.
+Messages, saved memories and images you choose to send are forwarded to Google's Gemini API through your backend. History and memories are kept in your browser's local storage only; clear them in the History tab. Camera frames are sent only when you tap a Vision question or the shutter. Features such as real Gemini Live conversations, offline AI, biometric voice authentication, always-on wake-word detection, camera streaming, screen capture, Android system controls, WhatsApp/Instagram automation, and background execution are **previews only** in this web app. They require appropriate APIs, permissions, native application components, backend services, and security review.
 
-Do not store API keys, voiceprints, passwords, or other secrets in frontend code or a public repository. Configure `GEMINI_API_KEY` only in the backend host's private environment settings; never commit a real `.env` file. The starter API includes basic request validation, an origin allowlist, a small in-memory rate limit, and bounded request sizes. Before public production use, add persistent distributed rate limiting, authentication/abuse controls, monitoring, and provider-cost limits.
+Do not store API keys, voiceprints, passwords, or other secrets in frontend code or a public repository. Configure `GEMINI_API_KEY` only in the backend host's private environment settings; never commit a real `.env` file. The API includes request validation, an origin allowlist, a per-client in-memory rate limit (uses `X-Forwarded-For` when `TRUST_PROXY=true`; tune `TRUST_PROXY_HOPS` to your host), image type and size checks, and bounded request sizes. AI-built pages run in a sandboxed iframe without access to this site. Before public production use, add persistent distributed rate limiting, authentication/abuse controls, monitoring, and provider-cost limits.
 
 ## 🤝 Contributing & License
 
