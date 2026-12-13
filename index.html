@@ -14,6 +14,9 @@
 <link rel="stylesheet" href="styles.css">
 <script defer src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
 <script defer src="config.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -154,6 +157,11 @@
   <!-- Settings drawer -->
   <aside class="drawer" id="drawer" aria-label="Studio and security settings" aria-hidden="true">
     <div class="dhead"><h2>Studio</h2><button class="ibtn glass" id="closeDrawer" aria-label="Close settings"><i data-lucide="x"></i></button></div>
+
+    <p class="dsec mono">Account Sync</p>
+    <p class="note" id="cloudStatus" style="margin:0 4px 10px">Sign in to sync Smart Memory and History across your devices.</p>
+    <button class="btn grow" id="googleSignIn" style="width:100%"><i data-lucide="cloud"></i>Continue with Google</button>
+    <button class="btn" id="googleSignOut" style="width:100%;margin-top:8px" hidden>Sign out</button>
 
     <p class="dsec mono">Assistant</p>
     <label for="nameIn" class="row" style="border:0;padding-bottom:6px"><span>Assistant name<small>Shown everywhere in the app</small></span></label>
