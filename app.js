@@ -165,7 +165,26 @@ function friendlyError(e) {
   return e.message || 'Something went wrong.';
 }
 /* opt: source ('chat'|'voice'), mode ('chat'|'build'), image {mime,data}, noHistory */
+function rememberExplicitName(text) {
+  const hasIntent = /(?:remember|yaad\\s+rakh|save\\s+(?:this|it|that)|note\\s+(?:this|it|that)|याद\\s+रख|सहेज)/i.test(text);
+  if (!hasIntent) return false;
+  const match = text.match(/(?:my\\s+name\\s+is|mera\\s+naam)\\s+([A-Za-z][A-Za-z'-]{1,23})/i)
+    || text.match(/मेरा\\s+नाम\\s+([\\p{L}][\\p{L}'-]{1,23})/u);
+  if (!match) return false;
+  const name = match[1].trim();
+  const existing = MEM.find(m => m.tag === 'Name');
+  const fact = 'The user’s name is ' + name + '.';
+  if (existing) { existing.text = fact; existing.ts = Date.now(); }
+  else MEM.unshift({ tag: 'Name', text: fact, ts: Date.now() });
+  MEM = MEM.slice(0, 20);
+  saveMem();
+  renderMem();
+  toast('Name saved in Smart Memory');
+  return true;
+}
+
 async function ask(text, opt = {}) {
+  rememberExplicitName(text);
   const messages = [...(opt.noHistory ? [] : convo.slice(-11)), { role: 'user', content: text }];
   const payload = { messages, persona: S.persona, name: S.name, source: opt.source || 'chat', mode: opt.mode || 'chat', accent: cssAccent(), memories: MEM.slice(0, 20).map(m => m.text) };
   if (opt.image) payload.image = opt.image;
