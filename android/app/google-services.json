@@ -1,0 +1,39 @@
+{
+  "project_info": {
+    "project_number": "73980822768",
+    "project_id": "vedant-ai-india",
+    "storage_bucket": "vedant-ai-india.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:73980822768:android:5da78773ad2f29a413ae35",
+        "android_client_info": {
+          "package_name": "com.vedantaicompanyn.veda"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "73980822768-5hcr9bkkiqkh8g4of1e4ki9on14nn5jh.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBBdiWf_zewYnQPARd_zNXJTPlbtFWNnkE"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "73980822768-5hcr9bkkiqkh8g4of1e4ki9on14nn5jh.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
