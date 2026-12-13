@@ -207,7 +207,7 @@ function rememberExplicitPreference(text) {
 
 
 function rememberExplicitCode(text) {
-  const match = text.match(/remember\\s+(?:this\\s+)?code\\s*[:：-]\\s*([A-Za-z0-9][A-Za-z0-9_-]{2,79})/i);
+  const match = text.match(/remember\s+(?:this\s+)?code\s*[:：-]\s*([A-Za-z0-9][A-Za-z0-9_-]{2,79})/i);
   if (!match) return false;
   const code = match[1].trim();
   const existing = MEM.find(m => m.tag === 'Code');
@@ -225,9 +225,9 @@ async function ask(text, opt = {}) {
   rememberExplicitName(text);
   rememberExplicitPreference(text);
   rememberExplicitCode(text);
-  const isCodeQuestion = /what\\s+code\\s+did\\s+i\\s+ask\\s+you\\s+to\\s+remember|which\\s+code\\s+did\\s+i\\s+ask\\s+you\\s+to\\s+remember|maine\\s+kaunsa\\s+code\\s+yaad\\s+rakhne\\s+ko\\s+kaha/i.test(text);
+  const isCodeQuestion = /what\s+code\s+did\s+i\s+ask\s+you\s+to\s+remember|which\s+code\s+did\s+i\s+ask\s+you\s+to\s+remember|maine\s+kaunsa\s+code\s+yaad\s+rakhne\s+ko\s+kaha/i.test(text);
   const codeMemory = MEM.find(m => m.tag === 'Code' && typeof m.text === 'string');
-  const savedCode = codeMemory && codeMemory.text.match(/remember is\\s+([^.!?]+)/i);
+  const savedCode = codeMemory && codeMemory.text.match(/remember is\s+([^.!?]+)/i);
   if (isCodeQuestion && savedCode) {
     const reply = 'The code you asked me to remember is ' + savedCode[1].trim() + ', sir.';
     if (!opt.noHistory) { convo.push({ role: 'user', content: text.slice(0, 2000) }, { role: 'model', content: reply }); while (convo.length > 24) convo.shift(); }
