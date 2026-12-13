@@ -28,7 +28,8 @@ The repository now contains a working web app: a premium mobile-first UI connect
 | Smart Memory: saved facts are sent with your chats; stored only on your device | ✅ Real |
 | Searchable chat/voice history, stored only on your device | ✅ Real |
 | Themes, orb styles, voice, pitch, speed and Whisper Mode | ✅ Real |
-| Phone control tiles, WhatsApp/Instagram agents, floating task pill | 🧪 Preview (native app needed) |
+| Wi-Fi and Bluetooth settings, flashlight and media-volume bridge in the Android companion | 🧪 Native Android build added; APK build/test pending |
+| WhatsApp/Instagram agents, floating task pill | 🧪 Preview (native app needed) |
 | Voice biometric lock, always-on wake-word, flip-to-mute, offline engine | 🧪 Preview (native app needed) |
 
 ## 🎨 UI / UX Architecture
@@ -58,7 +59,7 @@ The repository now contains a working web app: a premium mobile-first UI connect
 - **Android automation:** Native Android integration, MacroDroid, or Tasker where appropriate.
 - **Deployment:** GitHub Pages or another static web host for the frontend prototype.
 
-These are intended integration options, not claims that the services are already connected.
+The repository includes an Android WebView companion and JavaScript bridge for flashlight, Android Internet/Bluetooth settings panels, and media volume. Wi-Fi and Bluetooth are opened as system settings because modern Android does not permit ordinary apps to silently toggle these radios. The APK must be built and installed before these controls work; the GitHub Pages website alone cannot access them.
 
 ## 📂 Project Structure
 
@@ -121,3 +122,8 @@ Created with ❤️ for **VEDANT AI INDIA**.
 5. Copy the service base URL into `API_BASE_URL` in the public `config.js` file and commit that change. This URL is public; the API key is not.
 
 The free Render instance may sleep when idle, so its first request can take longer. A successful health check confirms the server is running, not that Gemini chat has been fully tested.
+
+
+## 📱 Android companion build
+
+The native Android project is in `android/`. It loads the published VEDA web app and exposes a restricted JavaScript bridge for the flashlight, Android Internet/Bluetooth settings panels, and media volume. Open **Actions → Build VEDA Android APK** (or run the workflow manually) and download the `VEDA-Android-debug` artifact after a successful build. This is a debug APK for testing, not a signed production release. The user must grant camera/microphone permissions when prompted. Wi-Fi and Bluetooth open Android system settings; the app does not silently switch those radios.
