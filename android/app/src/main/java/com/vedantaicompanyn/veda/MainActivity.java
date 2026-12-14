@@ -399,6 +399,19 @@ public class MainActivity extends Activity {
             } catch (Exception e) { return false; }
         }
 
+        @JavascriptInterface public boolean isWhatsAppNotificationAccessEnabled() {
+            String enabled = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
+            return enabled != null && enabled.contains(getPackageName() + "/" + WhatsAppNotificationListener.class.getName());
+        }
+
+        @JavascriptInterface public void openNotificationAccessSettings() {
+            runOnUiThread(() -> openSettings(new Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS), new Intent(Settings.ACTION_SETTINGS)));
+        }
+
+        @JavascriptInterface public String getWhatsAppNotifications() {
+            return getSharedPreferences("wa_notifications", MODE_PRIVATE).getString("items", "[]");
+        }
+
         @JavascriptInterface public boolean setMediaVolume(int percent) {
             try {
                 AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
