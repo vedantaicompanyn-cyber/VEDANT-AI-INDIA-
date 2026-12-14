@@ -1,4 +1,5 @@
 'use strict';
+/* JARVIS v3 interface integration: neural radar overlay is styled in styles.css and mounted in index.html. */
 /* VEDA — frontend. Chat, voice, vision and the live builder talk to the backend (/api/chat).
    Phone control, WhatsApp/Instagram agents, biometric lock and screen capture of other apps
    are previews: they need a native app and are labelled as such in the UI. */
