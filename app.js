@@ -29,7 +29,8 @@ const SPEECH_LANGS = { auto: ['Auto', 'en-IN'], en: ['English', 'en-IN'], hi: ['
 const DEFAULTS = {
   name: 'VEDA', persona: 'jarvis', accent: '#00F0FF', autoMood: false, orbStyle: 'nebula',
   speechLang: 'auto', voiceURI: '', geminiVoice: 'male', pitch: 1, speed: 1, whisper: false, speak: true,
-  lock: true, wake: 'Hey VEDA', wakeCustom: false, shake: true, flip: true
+  lock: true, wake: 'Hey VEDA', wakeCustom: false, shake: true, flip: true,
+  engine: 'cloud', proactive: true, focus: false, ghost: true, widget: 'orb'
 };
 const S = Object.assign({}, DEFAULTS, store.get('prefs', {}), { state: 'idle', tab: 'home', rgb: [0, 240, 255] });
 if (!PERSONAS[S.persona]) S.persona = 'jarvis';
@@ -64,6 +65,7 @@ async function replaceCloudCollection(name, items) {
   await batch.commit();
 }
 async function persistCloud() {
+  if (S.engine === 'shield') return;
   if (!cloudUser || !cloudReady || cloudBusy) return;
   cloudBusy = true;
   try {
@@ -73,6 +75,7 @@ async function persistCloud() {
 }
 async function loadCloudData(user) {
   cloudReady = false;
+  if (S.engine === 'shield') { cloudStatus('Privacy Shield on · sync paused.'); return; }
   cloudStatus('Syncing your Smart Memory and History…');
   const base = cloudDb.collection('users').doc(user.uid);
   const [memSnap, histSnap] = await Promise.all([base.collection('memories').get(), base.collection('history').get()]);
@@ -182,6 +185,7 @@ function moodFor(text) {
   return null;
 }
 function applyMood(text) {
+  if (typeof updateEmotion === 'function') updateEmotion(text);
   if (!S.autoMood) return;
   const m = moodFor(text);
   if (m && m[1] !== S.persona) { setPersona(m[1], true); toast(`Mood: ${m[0]} → ${PERSONAS[S.persona].label}`); }
@@ -212,7 +216,7 @@ function frame() {
   else if (S.state === 'speaking') tg = .18 + .6 * Math.max(0, Math.sin(t * 11)) * Math.abs(Math.sin(t * 2.3));
   else tg = .06 + .04 * Math.sin(t * 1.6);
   amp += (tg - amp) * .16; orb.style.setProperty('--amp', amp.toFixed(3));
-  if (S.tab === 'home') draw();
+  if (S.tab === 'home' && !(S.focus && Math.floor(t * 60) % 2)) { draw(); if (typeof drawEmotionRing === 'function') drawEmotionRing(cx, 260, t); }
   requestAnimationFrame(frame);
 }
 function draw() {
@@ -309,6 +313,7 @@ function rememberExplicitCode(text) {
 }
 
 async function ask(text, opt = {}) {
+  if (typeof localGuard === 'function') { const local = localGuard(text, opt); if (local !== undefined) return local; }
   rememberExplicitName(text);
   rememberExplicitPreference(text);
   rememberExplicitCode(text);
@@ -438,6 +443,7 @@ async function typeWords(el, str, id) {
   return true;
 }
 function startListening() {
+  if (S.engine === 'shield') { toast('Privacy Shield: voice input uses your browser speech service, so it is off. Type in Chat.'); go('chat'); $('#chatIn').focus(); return; }
   if (window.VEDAAndroid && typeof window.VEDAAndroid.startSpeechRecognition === 'function') {
     const id = ++convoId;
     if (window.speechSynthesis) window.speechSynthesis.cancel();
@@ -594,6 +600,7 @@ async function sendChat(text, opt = {}) {
   msgs.appendChild(ty); msgs.scrollTop = msgs.scrollHeight;
   try {
     const build = isBuild(text);
+    if (build && S.engine === 'cloud' && typeof isMultiTask === 'function' && isMultiTask(text)) { ty.remove(); await runMultiAgent(text); return; }
     const reply = await ask(text, { mode: build ? 'build' : 'chat' });
     ty.remove();
     const html = build ? extractHtml(reply) : '';

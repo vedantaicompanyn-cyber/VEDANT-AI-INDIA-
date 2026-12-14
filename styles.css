@@ -372,3 +372,65 @@ select.field{appearance:none;-webkit-appearance:none;margin-top:8px;color:var(--
 select.field option{background:#101118;color:#fff}
 .engine-off{opacity:.9}
 .ov-top .demo-tag{margin-left:auto;margin-right:8px}
+
+/* ---- v2.0: engine dot states, emotion chip, briefing ---- */
+.dot.local{background:#9aa0aa;box-shadow:none}
+.dot.shield{background:#00E676;box-shadow:0 0 10px #00E676}
+.slabel .emo{margin-left:6px;padding:3px 9px;border-radius:999px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--text);background:rgba(var(--a),.1);border:1px solid rgba(var(--a),.35)}
+.brief{position:absolute;top:46px;left:14px;right:14px;z-index:6;display:flex;gap:10px;align-items:flex-start;padding:11px 10px 11px 14px;border-radius:20px;text-align:left;animation:rise .6s var(--spring) both}
+.brief[hidden]{display:none}
+.brief>.lucide{color:var(--accent);margin-top:2px}
+.brief .bt{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px;font-size:12.5px;color:var(--muted);line-height:1.45}
+.brief .bt b{color:var(--text);font-weight:600;font-size:13.5px}
+.brief .sbtn{align-self:flex-start;margin-top:6px}
+
+/* ---- v2.0: agent team card ---- */
+.agents{border-radius:22px;overflow:hidden;width:100%}
+.arow{display:flex;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid rgba(255,255,255,.06)}
+.aic{width:34px;height:34px;border-radius:12px;display:grid;place-items:center;background:rgba(var(--a),.12);border:1px solid rgba(var(--a),.28);flex-shrink:0}
+.aic .lucide{width:16px;height:16px;color:var(--accent)}
+.atx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.atx b{font-size:13.5px;font-weight:500}
+.atx small{font-size:11.5px;color:var(--muted);line-height:1.35}
+.ast{font-size:10.5px;letter-spacing:.08em;color:var(--dim);white-space:nowrap}
+.arow[data-state=working] .ast{color:var(--accent);animation:blink 1.1s infinite}
+.arow[data-state=working] .aic{box-shadow:0 0 16px rgba(var(--a),.45)}
+.arow[data-state=done] .ast{color:var(--text)}
+.arow[data-state=failed] .ast{color:var(--danger)}
+.abar{height:3px;background:rgba(255,255,255,.08)}
+.abar i{display:block;height:100%;width:0;background:var(--accent);box-shadow:0 0 8px var(--accent);transition:width .6s var(--spring)}
+
+/* ---- v2.0: ghost pointer ---- */
+.ghost{position:absolute;left:0;top:0;width:0;height:0;z-index:90;pointer-events:none;opacity:0;transition:transform .9s var(--spring),opacity .4s}
+.ghost.show{opacity:1}
+.ghost .lucide{position:absolute;left:-4px;top:-4px;width:30px;height:30px;color:var(--accent);fill:rgba(var(--a),.25);filter:drop-shadow(0 0 10px rgba(var(--a),.9))}
+.ghost::after{content:'';position:absolute;left:-18px;top:-18px;width:36px;height:36px;border-radius:50%;border:2px solid var(--accent);opacity:0}
+.ghost.tap::after{animation:gtap .5s ease-out}
+.ghost.wait::after{opacity:.8;animation:gwait 1.2s ease-in-out infinite}
+@keyframes gtap{from{transform:scale(.3);opacity:1}to{transform:scale(1.8);opacity:0}}
+@keyframes gwait{50%{transform:scale(1.5);opacity:.2}}
+
+/* ---- v2.0: focus tile + widget preview ---- */
+.wide-tile .ftx{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px;font-size:13px}
+.wide-tile .ftx small{font-size:11.5px;color:var(--muted)}
+.focus .orb .ring,.focus .orb .halo,.focus .orb .core::before{animation:none}
+.focus .ambient{opacity:.4}
+.widget-wrap{display:grid;place-items:center;padding:10px 0}
+.widget{width:148px;height:148px;border-radius:30px;position:relative;display:block;text-align:left;padding:14px;overflow:hidden;transition:transform .4s var(--spring)}
+.widget:active{transform:scale(.97)}
+.widget>*{position:absolute}
+.w-orb{right:12px;top:12px;width:46px;height:46px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,var(--accent) 22%,rgba(var(--a),.35) 55%,transparent 72%);box-shadow:0 0 24px rgba(var(--a),.5)}
+.w-clock{left:14px;bottom:42px;font-size:26px;font-weight:500;letter-spacing:-.02em}
+.w-date{left:14px;bottom:26px;font-size:11px;color:var(--muted)}
+.w-persona{left:14px;top:16px;font-size:10px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);max-width:80px}
+.w-ask{left:12px;right:12px;bottom:10px;height:26px;border-radius:13px;background:rgba(255,255,255,.07);display:flex;align-items:center;padding:0 11px;font-size:11px;color:var(--dim)}
+.widget[data-style=clock] .w-orb,.widget[data-style=clock] .w-ask{display:none}
+.widget[data-style=clock] .w-clock{font-size:38px;bottom:48px}
+.widget[data-style=clock] .w-date{bottom:30px;font-size:12px}
+.widget[data-style=ask] .w-clock,.widget[data-style=ask] .w-date{display:none}
+.widget[data-style=ask] .w-ask{height:40px;border-radius:20px;bottom:54px;font-size:12px}
+.widget[data-style=ask] .w-orb{top:auto;bottom:10px;right:50%;margin-right:-23px;width:36px;height:36px}
+.widget[data-style=ask] .w-persona{display:none}
+
+/* make the hidden attribute always win over component display rules */
+[hidden]{display:none!important}

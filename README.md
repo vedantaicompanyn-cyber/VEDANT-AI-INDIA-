@@ -28,6 +28,13 @@ The repository now contains a working web app: a premium mobile-first UI connect
 | Smart Memory: saved facts are sent with your chats; stored only on your device | ✅ Real |
 | Searchable chat/voice history, stored only on your device | ✅ Real |
 | Themes, orb styles, voice, pitch, speed and Whisper Mode | ✅ Real |
+| **v2.0** Engine pill: Gemini cloud, Offline engine (time, date, math, saved memories) and Privacy Shield (no cloud AI, voice input or sync) | ✅ Real |
+| **v2.0** Emotion Radar ring: mood estimated from the words you type or say, not from your voice | ✅ Real (estimate) |
+| **v2.0** Proactive briefing card from your memories, history and optional weather (asks location only when you tap) | ✅ Real |
+| **v2.0** Agent team: Research, Web Builder and Social agents run as chained AI calls and return a live preview plus an Instagram post | ✅ Real |
+| **v2.0** Focus & battery: calmer visuals, silent replies and live battery level (where the browser allows) | ✅ Real |
+| **v2.0** Ghost Pointer: AI cursor demo inside VEDA that asks before the final action | 🧪 In-app demo (other apps need the Android accessibility service) |
+| **v2.0** 2×2 home widget preview and PWA install button | 🧪 Preview (real widgets need the Android app) |
 | Wi-Fi and Bluetooth settings, flashlight and media-volume bridge in the Android companion | 🧪 Native Android build added; APK build/test pending |
 | WhatsApp/Instagram agents, floating task pill | 🧪 Preview (native app needed) |
 | Voice biometric lock, always-on wake-word, flip-to-mute, offline engine | 🧪 Preview (native app needed) |
@@ -67,6 +74,7 @@ The repository includes an Android WebView companion and JavaScript bridge for f
 ├── index.html             # App markup (phone-frame on desktop, full screen on mobile)
 ├── styles.css             # Glassmorphism, themes, orb and motion
 ├── app.js                 # Orb, chat, voice, vision, builder, memory, settings
+├── veda-v2.js             # v2.0: engines, emotion ring, briefing, agent team, Ghost Pointer, focus, widget
 ├── config.js              # Public API_BASE_URL (never put secrets here)
 ├── manifest.webmanifest   # Add-to-home-screen metadata
 ├── icon.svg               # App icon

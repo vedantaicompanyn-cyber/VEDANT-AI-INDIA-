@@ -18,6 +18,7 @@
 <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script defer src="app.js"></script>
+<script defer src="veda-v2.js"></script>
 </head>
 <body>
 <div class="phone app boot" id="app">
@@ -50,7 +51,8 @@
   <main class="screens">
     <!-- HOME -->
     <section class="screen active" id="home" aria-label="Home">
-      <div class="vstatus glass chrome" id="vstatus"><i data-lucide="shield-check"></i><span id="vsTxt">Voice Lock · Preview</span><i class="sep"></i><span id="wakeTxt">Tap to talk</span></div>
+      <div class="vstatus glass chrome" id="vstatus"><i data-lucide="shield-check"></i><span id="vsTxt">Voice Lock · Preview</span><i class="sep"></i><span id="wakeTxt">Proactive · On</span></div>
+      <div class="brief glass" id="brief" hidden role="status"><i data-lucide="sparkles"></i><div class="bt"><b id="briefTitle">Good morning!</b><span id="briefBody"></span><button class="sbtn" id="briefWx" hidden><i data-lucide="cloud-sun"></i>Add weather</button></div><button class="ictl" id="briefClose" aria-label="Dismiss briefing"><i data-lucide="x"></i></button></div>
       <div class="stage">
         <div class="orb-wrap" id="orbWrap" role="button" tabindex="0" aria-label="Talk to assistant">
           <div class="orb nebula spawn" id="orb">
@@ -60,7 +62,7 @@
             <div class="core"></div>
           </div>
         </div>
-        <div class="slabel mono chrome"><span class="dot" id="stateDot"></span><span id="stateTxt">Idle</span></div>
+        <div class="slabel mono chrome"><span class="dot" id="stateDot"></span><span id="stateTxt">Idle</span><button class="emo mono" id="emoTxt" hidden aria-label="About mood estimate"></button></div>
         <div class="subs chrome" aria-live="polite">
           <p class="sub-user" id="subUser"></p>
           <p class="sub-ai" id="subAi" data-hint="Tap the orb or the mic to talk"></p>
@@ -76,6 +78,7 @@
     <section class="screen" id="chat" aria-label="Chat">
       <div class="msgs" id="msgs" aria-live="polite"></div>
       <div class="chips" id="chatChips">
+        <button class="chip glass" data-p="Build a gym website and write an Instagram launch post"><i data-lucide="users"></i>Gym site + Insta post</button>
         <button class="chip glass" data-p="Build a website for my café"><i data-lucide="globe"></i>Build a café website</button>
         <button class="chip glass" data-p="Create a todo app"><i data-lucide="app-window"></i>Create a todo app</button>
         <button class="chip glass" data-p="Aaj ka mausam kaisa hai?"><i data-lucide="cloud-sun"></i>Aaj ka mausam?</button>
@@ -98,6 +101,14 @@
         <button class="tile glass" data-toggle="Bluetooth" aria-pressed="false"><i data-lucide="bluetooth"></i>Bluetooth</button>
         <button class="tile glass" id="openApp"><i data-lucide="app-window"></i>Open App</button>
         <div class="wide-tile glass"><i data-lucide="volume-2" id="volIc"></i><label for="vol" class="sr-only">Volume</label><input type="range" id="vol" min="0" max="100" value="62"><output id="volOut" class="mono">62%</output></div>
+        <div class="wide-tile glass" id="focusTile"><i data-lucide="battery-medium" id="focusIc"></i><span class="ftx"><b>Focus &amp; battery</b><small id="focusTxt">Focus off</small></span><button class="sw" role="switch" aria-checked="false" id="focusSw" aria-label="Focus and battery saver"></button></div>
+      </div>
+
+      <h2 class="sec mono">Ghost Pointer <span>In-app demo</span></h2>
+      <div class="card glass">
+        <div class="ch"><div class="ic"><i data-lucide="mouse-pointer-2"></i></div><div class="ct"><h3>AI cursor with confirmation</h3><p>Glides through VEDA, then asks before the final action.</p></div><button class="sw" role="switch" aria-checked="true" id="ghostSw" aria-label="Ghost Pointer"></button></div>
+        <p class="note">Demo runs inside VEDA only. Controlling other apps needs the Android accessibility service.</p>
+        <button class="btn primary" id="ghostRun" style="width:100%"><i data-lucide="play"></i>Run demo: save a memory</button>
       </div>
 
       <h2 class="sec mono">Social &amp; Message Autopilot <span>Sample data</span></h2>
@@ -114,7 +125,7 @@
       <h2 class="sec mono">AI Agents</h2>
       <div class="grid2">
         <button class="agent glass" data-agent="Create an expense tracker app"><div class="ic"><i data-lucide="smartphone"></i></div><div class="foot"><div><h4>App Builder</h4><p>Idea to working app</p></div><span class="go"><i data-lucide="arrow-up-right"></i></span></div></button>
-        <button class="agent glass" data-agent="Build a website for my photography studio"><div class="ic"><i data-lucide="globe"></i></div><div class="foot"><div><h4>Website Maker</h4><p>Live preview + code</p></div><span class="go"><i data-lucide="arrow-up-right"></i></span></div></button>
+        <button class="agent glass" data-agent="Build a website for my photography studio and write an Instagram launch post"><div class="ic"><i data-lucide="globe"></i></div><div class="foot"><div><h4>Website Maker</h4><p>Agent team + live preview</p></div><span class="go"><i data-lucide="arrow-up-right"></i></span></div></button>
         <button class="agent glass" data-agent="Help me debug this code: TypeError undefined is not a function"><div class="ic"><i data-lucide="code"></i></div><div class="foot"><div><h4>Coding Assistant</h4><p>Debug, explain, refactor</p></div><span class="go"><i data-lucide="arrow-up-right"></i></span></div></button>
         <button class="agent glass" data-agent="Explain photosynthesis step by step for my exam"><div class="ic"><i data-lucide="graduation-cap"></i></div><div class="foot"><div><h4>Study &amp; Research</h4><p>Notes, summaries, quizzes</p></div><span class="go"><i data-lucide="arrow-up-right"></i></span></div></button>
       </div>
@@ -196,6 +207,15 @@
     <input class="field" id="wakeIn" maxlength="24" value="Hey VEDA">
     <div class="row"><div class="lr"><i data-lucide="vibrate"></i><span>Shake to wake</span></div><button class="sw" role="switch" aria-checked="true" id="shakeSw" aria-label="Shake to wake"></button></div>
     <div class="row"><div class="lr"><i data-lucide="smartphone"></i><span>Flip phone to mute<small>Native app only</small></span></div><button class="sw" role="switch" aria-checked="true" id="flipSw" aria-label="Flip to mute"></button></div>
+
+    <p class="dsec mono">Proactive Mode</p>
+    <div class="row"><div class="lr"><i data-lucide="sparkles"></i><span>Morning briefing<small>A dismissible card built from your memories and history</small></span></div><button class="sw" role="switch" aria-checked="true" id="proactiveSw" aria-label="Proactive mode"></button></div>
+
+    <p class="dsec mono">Home Widget · 2×2</p>
+    <div class="widget-wrap"><button class="widget glass" id="widgetPrev" data-style="orb" aria-label="Widget preview"><span class="w-orb"></span><span class="w-clock mono" id="wClock">9:41</span><span class="w-date" id="wDate"></span><span class="w-persona" id="wPersona"></span><span class="w-ask">Ask VEDA…</span></button></div>
+    <div class="opts" id="widgetOpts"><button class="opt" data-w="orb" aria-pressed="true">Orb</button><button class="opt" data-w="clock" aria-pressed="false">Clock</button><button class="opt" data-w="ask" aria-pressed="false">Quick ask</button></div>
+    <p class="note">Preview only. Real home-screen widgets need the Android app.</p>
+    <button class="btn" id="installPwa" hidden style="width:100%"><i data-lucide="download"></i>Install VEDA as an app</button>
   </aside>
 
   <!-- Bottom sheet -->
@@ -237,13 +257,15 @@
     </div>
   </div>
 
+  <div class="ghost" id="ghost" aria-hidden="true"><i data-lucide="mouse-pointer-2"></i></div>
+
   <!-- Splash -->
   <div id="splash" aria-hidden="true">
     <p class="brand mono" id="brand" data-name>VEDA</p>
     <div class="lines mono">
-      <p class="line">&gt; NEURAL CORE &amp; SMART MEMORY ... <em>ONLINE</em></p>
+      <p class="line">&gt; NEURAL CORE, PROACTIVE ENGINE &amp; MEMORY ... <em>ONLINE</em></p>
       <p class="line">&gt; VOICE PRINT BIOMETRIC LOCK ... <em>PREVIEW</em></p>
-      <p class="line">&gt; GEMINI CLOUD ENGINE ... <em>READY</em></p>
+      <p class="line">&gt; GEMINI CLOUD + OFFLINE VAULT ... <em>READY</em></p>
     </div>
   </div>
 </div>
