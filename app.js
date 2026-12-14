@@ -423,22 +423,11 @@ async function speak(text, force) {
     return;
   } catch (e) {
     if (activeGeminiAudio) { try { activeGeminiAudio.pause(); } catch (x) {} activeGeminiAudio = null; }
-    toast('Gemini voice unavailable · using device voice');
+    // Cloud voice is the selected output engine. Never silently fall back to
+    // Android/browser TTS, which ignores the Gemini male/female voice choice.
+    toast('Gemini Cloud TTS unavailable · check server/model');
+    return;
   }
-  if (window.VEDAAndroid && typeof window.VEDAAndroid.speakText === 'function') {
-    try { window.VEDAAndroid.speakText(clean, language, S.pitch, S.speed, S.whisper ? .25 : 1); return; } catch (e) {}
-  }
-  if (!('speechSynthesis' in window)) return;
-  await new Promise(resolve => {
-    try {
-      speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(clean); u.lang = language;
-      const v = voices().find(x => x.voiceURI === S.voiceURI);
-      if (v && v.lang.slice(0, 2) === u.lang.slice(0, 2)) u.voice = v;
-      u.pitch = S.pitch; u.rate = S.speed; u.volume = S.whisper ? .25 : 1;
-      u.onend = u.onerror = resolve; speechSynthesis.speak(u);
-    } catch (e) { resolve(); }
-  });
 }
 const SRClass = window.SpeechRecognition || window.webkitSpeechRecognition;
 let convoId = 0, rec = null;
