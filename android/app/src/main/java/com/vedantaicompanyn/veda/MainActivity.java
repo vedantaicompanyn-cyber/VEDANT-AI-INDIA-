@@ -298,8 +298,17 @@ public class MainActivity extends Activity {
         @JavascriptInterface public int getWifiState() {
             try {
                 WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
-                return wifi != null && wifi.isWifiEnabled() ? 1 : 0;
-            } catch (Exception e) { return -1; }
+                if (wifi == null) return -1;
+                int state = wifi.getWifiState();
+                if (state == WifiManager.WIFI_STATE_ENABLED) return 1;
+                if (state == WifiManager.WIFI_STATE_DISABLED) return 0;
+                // Avoid displaying OFF while Android is still enabling/disabling Wi-Fi.
+                return -1;
+            } catch (SecurityException e) {
+                return -1;
+            } catch (Exception e) {
+                return -1;
+            }
         }
 
         @JavascriptInterface public int getBluetoothState() {
