@@ -51,6 +51,7 @@ public class MainActivity extends Activity {
     private FirebaseAuth firebaseAuth;
     private String pendingSpeech, pendingLanguage;
     private float pendingPitch = 1f, pendingRate = 1f, pendingVolume = 1f;
+    private Boolean pendingTorchState = null;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -163,6 +164,18 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == 42) {
+            if (pendingTorchState != null && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                boolean desired = pendingTorchState;
+                pendingTorchState = null;
+                boolean ok = applyTorch(desired);
+                if (webView != null) webView.post(() -> webView.evaluateJavascript("window.VEDATorchResult && window.VEDATorchResult(" + desired + "," + ok + ")", null));
+            } else {
+                pendingTorchState = null;
+                if (webView != null) webView.post(() -> webView.evaluateJavascript("window.VEDATorchResult && window.VEDATorchResult(false,false)", null));
+            }
+            return;
+        }
         if (requestCode == 45) {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 startNativeRecognition(pendingRecognitionLanguage);
@@ -329,11 +342,17 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public boolean setTorch(boolean enabled) {
             if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                pendingTorchState = enabled;
                 runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.CAMERA}, 42));
                 return false;
             }
+            return applyTorch(enabled);
+        }
+
+        private boolean applyTorch(boolean enabled) {
             try {
                 CameraManager manager = (CameraManager) getSystemService(CAMERA_SERVICE);
+                if (manager == null) return false;
                 for (String cameraId : manager.getCameraIdList()) {
                     CameraCharacteristics c = manager.getCameraCharacteristics(cameraId);
                     Boolean flash = c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
@@ -343,8 +362,33 @@ public class MainActivity extends Activity {
                         return true;
                     }
                 }
-            } catch (Exception ignored) { }
+            } catch (Exception e) { return false; }
             return false;
+        }
+
+        @JavascriptInterface public boolean launchApp(String appName) {
+            String name = appName == null ? "" : appName.trim().toLowerCase(Locale.ROOT);
+            String packageName;
+            switch (name) {
+                case "youtube": packageName = "com.google.android.youtube"; break;
+                case "maps": packageName = "com.google.android.apps.maps"; break;
+                case "spotify": packageName = "com.spotify.music"; break;
+                case "gmail": packageName = "com.google.android.gm"; break;
+                case "camera":
+                    runOnUiThread(() -> { try { startActivity(new Intent("android.media.action.IMAGE_CAPTURE")); } catch (Exception e) { Toast.makeText(MainActivity.this, "Camera app unavailable", Toast.LENGTH_SHORT).show(); } });
+                    return true;
+                case "settings":
+                    runOnUiThread(() -> startActivity(new Intent(Settings.ACTION_SETTINGS)));
+                    return true;
+                default: return false;
+            }
+            try {
+                Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
+                if (launch == null) return false;
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                runOnUiThread(() -> { try { startActivity(launch); } catch (Exception e) { Toast.makeText(MainActivity.this, "Could not open " + appName, Toast.LENGTH_SHORT).show(); } });
+                return true;
+            } catch (Exception e) { return false; }
         }
 
         @JavascriptInterface public boolean setMediaVolume(int percent) {
