@@ -453,7 +453,9 @@ public class MainActivity extends Activity {
                 AudioManager audio = (AudioManager) getSystemService(AUDIO_SERVICE);
                 int max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);
                 int target = Math.round(max * Math.max(0, Math.min(100, percent)) / 100f);
-                audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, AudioManager.FLAG_SHOW_UI);
+                // Apply volume quietly; repeatedly opening the system volume panel while
+                // the user drags the slider makes the control difficult to use.
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0);
                 return true;
             } catch (Exception e) { return false; }
         }
