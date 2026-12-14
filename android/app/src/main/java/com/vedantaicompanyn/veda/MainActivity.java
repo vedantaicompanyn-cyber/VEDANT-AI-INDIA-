@@ -130,7 +130,17 @@ public class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
-        if (webView != null) webView.postDelayed(() -> webView.evaluateJavascript("window.VEDASyncPhoneControls && window.VEDASyncPhoneControls()", null), 250);
+        // Android 10+ returns from the Internet panel asynchronously. Refresh more
+        // than once so the WebView reflects the actual Wi-Fi state after the panel closes.
+        if (webView != null) {
+            Runnable sync = () -> {
+                if (webView != null) webView.evaluateJavascript(
+                        "window.VEDASyncPhoneControls && window.VEDASyncPhoneControls()", null);
+            };
+            webView.postDelayed(sync, 500);
+            webView.postDelayed(sync, 1200);
+            webView.postDelayed(sync, 2200);
+        }
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
