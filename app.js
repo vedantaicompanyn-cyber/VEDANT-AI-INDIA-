@@ -403,6 +403,25 @@ async function typeWords(el, str, id) {
   return true;
 }
 function startListening() {
+  if (window.VEDAAndroid && typeof window.VEDAAndroid.startSpeechRecognition === 'function') {
+    const id = ++convoId;
+    speechSynthesis && speechSynthesis.cancel();
+    setState('listening'); subUser.textContent = ''; subAi.textContent = '';
+    window.VEDANativeSpeechResult = text => {
+      if (id !== convoId) return;
+      const heard = String(text || '').trim();
+      if (heard) { subUser.textContent = '“' + heard + '”'; handleVoice(heard, id); }
+      else { setState('idle'); subAi.textContent = 'I did not catch that. Tap the mic and try again.'; }
+    };
+    window.VEDANativeSpeechError = error => {
+      if (id !== convoId) return;
+      setState('idle');
+      subAi.textContent = ({ 'not-allowed': 'Microphone permission is blocked. Allow microphone access in Android settings.', 'no-speech': 'I did not hear anything. Tap the mic and try again.', 'network': 'Speech service network error. Check your internet connection.', 'unavailable': 'Speech recognition is unavailable on this device.' })[error] || 'Voice input failed. Please try again.';
+    };
+    try { window.VEDAAndroid.startSpeechRecognition(SPEECH_LANGS[S.speechLang][1]); }
+    catch (e) { setState('idle'); subAi.textContent = 'Could not start the microphone. Please try again.'; }
+    return;
+  }
   if (!SRClass) { toast('Voice input is not supported in this browser. Try Chrome, or type in Chat.'); go('chat'); $('#chatIn').focus(); return; }
   const id = ++convoId; speechSynthesis && speechSynthesis.cancel(); setState('listening'); subUser.textContent = ''; subAi.textContent = '';
   let finalText = '', failed = false;
@@ -437,7 +456,7 @@ async function handleVoice(text, id) {
   }
   if (id === convoId) setState('idle');
 }
-function cancelConvo() { convoId++; if (rec) { try { rec.abort(); } catch (e) {} rec = null; } speechSynthesis && speechSynthesis.cancel(); setState('idle'); }
+function cancelConvo() { convoId++; if (window.VEDAAndroid && window.VEDAAndroid.stopSpeechRecognition) { try { window.VEDAAndroid.stopSpeechRecognition(); } catch (e) {} } if (rec) { try { rec.abort(); } catch (e) {} rec = null; } speechSynthesis && speechSynthesis.cancel(); setState('idle'); }
 function onMic() { go('home'); closeAll(); S.state === 'listening' ? cancelConvo() : startListening(); }
 $('#micBtn').onclick = onMic; $('#orbWrap').onclick = onMic; $('#chatMic').onclick = onMic;
 $('#orbWrap').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onMic(); } };
