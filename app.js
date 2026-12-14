@@ -679,9 +679,29 @@ function renderWhatsAppNotifications() {
   openSheet(`<h3>WhatsApp Notifications</h3><p class="sub">VEDA only reads WhatsApp notifications after you enable Android Notification Access. Messages stay on this device.</p><button class="btn primary" id="waAccess">${enabled ? 'Notification access enabled' : 'Enable notification access'}</button><button class="btn" id="waRefresh" style="margin-top:8px">Refresh</button><div class="slist" id="waNotices">${items.length ? items.map(x => `<div class="sum"><b>${esc(x.title || 'WhatsApp')}</b>${esc(x.text || '')}<small>${new Date(x.time || Date.now()).toLocaleString()}</small></div>`).join('') : '<p class="empty">No WhatsApp notifications captured yet.</p>'}</div>`);
 }
 $('#waSum').onclick = renderWhatsAppNotifications;
+
+/* ---------- Comment AI: user-pasted comments, AI classification and reply draft ---------- */
+function openCommentAI() {
+  openSheet(`<h3>Comment AI</h3><p class="sub">Paste a comment to classify it and draft a reply. Nothing is posted automatically.</p><label for="commentInput" class="sr-only">Social media comment</label><textarea class="field" id="commentInput" rows="4" placeholder="Paste an Instagram or social media comment…"></textarea><div style="display:flex;gap:8px;margin-top:10px"><button class="btn primary grow" id="commentGenerate"><i data-lucide="sparkles"></i>Analyze &amp; Reply</button><button class="btn" id="commentClear">Clear</button></div><div id="commentResult" class="sum" style="margin-top:12px;white-space:pre-wrap;display:none"></div><button class="btn" id="commentCopy" style="margin-top:8px;display:none"><i data-lucide="copy"></i>Copy reply</button>`);
+}
+$('#commentAiOpen').onclick = openCommentAI;
 $('#sheetBody').addEventListener('click', async e => {
   if (e.target.closest('#waAccess')) { if (androidBridge && androidBridge.openNotificationAccessSettings) androidBridge.openNotificationAccessSettings(); else toast('Open this feature in the VEDA Android app'); return; }
   if (e.target.closest('#waRefresh')) { renderWhatsAppNotifications(); return; }
+  if (e.target.closest('#commentClear')) { $('#commentInput').value = ''; $('#commentResult').style.display = 'none'; $('#commentCopy').style.display = 'none'; return; }
+  if (e.target.closest('#commentCopy')) { const result = $('#commentResult').textContent; const match = result.match(/(?:Suggested reply|Reply)\\s*:\\s*([\\s\\S]*)/i); copy((match ? match[1] : result).trim()); return; }
+  if (e.target.closest('#commentGenerate')) {
+    const btn = e.target.closest('#commentGenerate'), input = ($('#commentInput').value || '').trim();
+    if (!input) { toast('Paste a comment first'); return; }
+    btn.disabled = true; btn.textContent = 'Analyzing…';
+    try {
+      const prompt = 'You are Comment AI for a social media creator. Analyze the following user-provided comment. Return exactly these sections: Category: Positive / Negative / Neutral / Spam (choose one); Intent: one short sentence; Suggested reply: a concise, respectful reply in the current assistant persona tone. If spam or abusive, recommend hiding/reporting rather than engaging and provide a neutral response only if appropriate. Do not claim you posted anything. Comment: ' + input.slice(0, 2000);
+      const answer = await ask(prompt, { source: 'chat', noHistory: true });
+      $('#commentResult').textContent = answer; $('#commentResult').style.display = 'block'; $('#commentCopy').style.display = 'inline-flex';
+    } catch (err) { toast(friendlyError(err)); }
+    finally { btn.disabled = false; btn.innerHTML = '<i data-lucide="sparkles"></i>Analyze &amp; Reply'; icons(); }
+    return;
+  }
   const app = e.target.closest('[data-app]'); if (app) { const name = app.dataset.app; closeAll(); if (!androidBridge || typeof androidBridge.launchApp !== 'function') { toast('Open App needs the VEDA Android app'); return; } const ok = androidBridge.launchApp(name); toast(ok ? 'Opening ' + name : name + ' is not installed or could not be opened'); return; }
   if (e.target.closest('#waDraft')) {
     const btn = e.target.closest('#waDraft'), box = $('#waMsg'); btn.disabled = true;
