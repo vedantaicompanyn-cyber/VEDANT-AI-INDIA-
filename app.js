@@ -405,7 +405,7 @@ async function typeWords(el, str, id) {
 function startListening() {
   if (window.VEDAAndroid && typeof window.VEDAAndroid.startSpeechRecognition === 'function') {
     const id = ++convoId;
-    speechSynthesis && speechSynthesis.cancel();
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
     setState('listening'); subUser.textContent = ''; subAi.textContent = '';
     window.VEDANativeSpeechResult = text => {
       if (id !== convoId) return;
@@ -423,7 +423,7 @@ function startListening() {
     return;
   }
   if (!SRClass) { toast('Voice input is not supported in this browser. Try Chrome, or type in Chat.'); go('chat'); $('#chatIn').focus(); return; }
-  const id = ++convoId; speechSynthesis && speechSynthesis.cancel(); setState('listening'); subUser.textContent = ''; subAi.textContent = '';
+  const id = ++convoId; if (window.speechSynthesis) window.speechSynthesis.cancel(); setState('listening'); subUser.textContent = ''; subAi.textContent = '';
   let finalText = '', failed = false;
   const r = rec = new SRClass();
   r.lang = SPEECH_LANGS[S.speechLang][1]; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
@@ -456,7 +456,7 @@ async function handleVoice(text, id) {
   }
   if (id === convoId) setState('idle');
 }
-function cancelConvo() { convoId++; if (window.VEDAAndroid && window.VEDAAndroid.stopSpeechRecognition) { try { window.VEDAAndroid.stopSpeechRecognition(); } catch (e) {} } if (rec) { try { rec.abort(); } catch (e) {} rec = null; } speechSynthesis && speechSynthesis.cancel(); setState('idle'); }
+function cancelConvo() { convoId++; if (window.VEDAAndroid && window.VEDAAndroid.stopSpeechRecognition) { try { window.VEDAAndroid.stopSpeechRecognition(); } catch (e) {} } if (rec) { try { rec.abort(); } catch (e) {} rec = null; } if (window.speechSynthesis) window.speechSynthesis.cancel(); setState('idle'); }
 function onMic() { go('home'); closeAll(); S.state === 'listening' ? cancelConvo() : startListening(); }
 $('#micBtn').onclick = onMic; $('#orbWrap').onclick = onMic; $('#chatMic').onclick = onMic;
 $('#orbWrap').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onMic(); } };
@@ -784,7 +784,7 @@ $('#enroll').onclick = () => { $('#vp').classList.add('on'); $('#vpTxt').textCon
 let guestT;
 $('#guestTest').onclick = async () => {
   if (!S.lock) return toast('Turn on the voice lock preview first');
-  closeAll(); go('home'); const id = ++convoId; speechSynthesis && speechSynthesis.cancel(); setState('listening'); subAi.textContent = '';
+  closeAll(); go('home'); const id = ++convoId; if (window.speechSynthesis) window.speechSynthesis.cancel(); setState('listening'); subAi.textContent = '';
   subUser.textContent = '“Hey, unlock the phone and read my messages”'; await wait(1500); if (id !== convoId) return;
   setState('idle'); $('#vstatus').classList.add('alert'); $('#vsTxt').textContent = 'Unrecognized voice · Blocked';
   subAi.textContent = `Simulated: voice print mismatch. A real lock would ignore this command and only obey the owner.`;
