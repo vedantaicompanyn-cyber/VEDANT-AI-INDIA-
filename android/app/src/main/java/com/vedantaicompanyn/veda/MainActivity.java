@@ -11,6 +11,9 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
+import android.speech.SpeechRecognizer;
+import android.speech.RecognizerIntent;
+import android.speech.RecognitionListener;
 import android.speech.tts.TextToSpeech;
 import android.speech.tts.Voice;
 import android.webkit.JavascriptInterface;
@@ -38,6 +41,8 @@ public class MainActivity extends Activity {
     private ValueCallback<Uri[]> pendingFileChooser;
     private PermissionRequest pendingWebPermission;
     private TextToSpeech textToSpeech;
+    private SpeechRecognizer speechRecognizer;
+    private String pendingRecognitionLanguage;
     private boolean ttsReady = false;
     private static final int GOOGLE_SIGN_IN_REQUEST = 44;
     private FirebaseAuth firebaseAuth;
@@ -58,6 +63,7 @@ public class MainActivity extends Activity {
             }
         });
         firebaseAuth = FirebaseAuth.getInstance();
+        if (SpeechRecognizer.isRecognitionAvailable(this)) speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
         webView = new WebView(this);
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
@@ -149,12 +155,70 @@ public class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
+        if (requestCode == 45) {
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                startNativeRecognition(pendingRecognitionLanguage);
+            } else {
+                notifyWebSpeechError("not-allowed");
+            }
+            return;
+        }
         if (requestCode == 41 && pendingWebPermission != null) {
             boolean granted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                     && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
             if (granted) pendingWebPermission.grant(pendingWebPermission.getResources());
             else pendingWebPermission.deny();
             pendingWebPermission = null;
+        }
+    }
+
+    private void notifyWebSpeechResult(String value) {
+        if (webView != null) webView.post(() -> webView.evaluateJavascript(
+                "window.VEDANativeSpeechResult && window.VEDANativeSpeechResult(" + org.json.JSONObject.quote(value) + ")", null));
+    }
+
+    private void notifyWebSpeechError(String error) {
+        if (webView != null) webView.post(() -> webView.evaluateJavascript(
+                "window.VEDANativeSpeechError && window.VEDANativeSpeechError(" + org.json.JSONObject.quote(error) + ")", null));
+    }
+
+    private void startNativeRecognition(String language) {
+        if (speechRecognizer == null) {
+            notifyWebSpeechError("unavailable");
+            return;
+        }
+        try {
+            speechRecognizer.cancel();
+            speechRecognizer.setRecognitionListener(new RecognitionListener() {
+                @Override public void onReadyForSpeech(Bundle params) { }
+                @Override public void onBeginningOfSpeech() { }
+                @Override public void onRmsChanged(float rmsdB) { }
+                @Override public void onBufferReceived(byte[] buffer) { }
+                @Override public void onEndOfSpeech() { }
+                @Override public void onError(int error) {
+                    String code = error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ? "not-allowed"
+                            : error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "no-speech"
+                            : error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ? "network"
+                            : "recognition-failed";
+                    notifyWebSpeechError(code);
+                }
+                @Override public void onResults(Bundle results) {
+                    java.util.ArrayList<String> matches = results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (matches != null && !matches.isEmpty() && matches.get(0) != null) notifyWebSpeechResult(matches.get(0));
+                    else notifyWebSpeechError("no-speech");
+                }
+                @Override public void onPartialResults(Bundle partialResults) { }
+                @Override public void onEvent(int eventType, Bundle params) { }
+            });
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, language == null || language.isEmpty() ? "en-IN" : language);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, language == null || language.isEmpty() ? "en-IN" : language);
+            intent.putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, false);
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+            speechRecognizer.startListening(intent);
+        } catch (Exception e) {
+            notifyWebSpeechError("unavailable");
         }
     }
 
@@ -201,6 +265,25 @@ public class MainActivity extends Activity {
         @JavascriptInterface public boolean openBluetoothSettings() {
             runOnUiThread(() -> openSettings(new Intent(Settings.ACTION_BLUETOOTH_SETTINGS), new Intent(Settings.ACTION_SETTINGS)));
             return true;
+        }
+
+        @JavascriptInterface public void startSpeechRecognition(String language) {
+            runOnUiThread(() -> {
+                pendingRecognitionLanguage = language;
+                if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 45);
+                    return;
+                }
+                startNativeRecognition(language);
+            });
+        }
+
+        @JavascriptInterface public void stopSpeechRecognition() {
+            runOnUiThread(() -> {
+                if (speechRecognizer != null) {
+                    try { speechRecognizer.cancel(); } catch (Exception ignored) { }
+                }
+            });
         }
 
         @JavascriptInterface public boolean speakText(String text, String language, float pitch, float rate, float volume) {
@@ -256,6 +339,7 @@ public class MainActivity extends Activity {
     @Override protected void onDestroy() {
         if (webView != null) { webView.removeJavascriptInterface("VEDAAndroid"); webView.destroy(); }
         if (textToSpeech != null) { textToSpeech.stop(); textToSpeech.shutdown(); }
+        if (speechRecognizer != null) { speechRecognizer.destroy(); speechRecognizer = null; }
         super.onDestroy();
     }
 }
