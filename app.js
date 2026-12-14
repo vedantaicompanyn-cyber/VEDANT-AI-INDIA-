@@ -600,7 +600,9 @@ async function sendChat(text, opt = {}) {
   msgs.appendChild(ty); msgs.scrollTop = msgs.scrollHeight;
   try {
     const build = isBuild(text);
-    const mode = build ? 'build'
+    const appBuild = build && /\b(app|application|mobile app|android app|expense tracker|todo app|to-do app)\b/i.test(text)
+      && !/\b(website|web site|webpage|web page|landing page|portfolio site)\b/i.test(text);
+    const mode = appBuild ? 'app' : build ? 'build'
       : /\b(research|researcher|sources?|latest facts|current information|compare studies|web search|सर्च करके|रिसर्च)\b/i.test(text) ? 'research'
       : /\b(study|teach me|explain step by step|notes|quiz|exam|flashcards|पढ़ाई|समझाओ|नोट्स|क्विज़)\b/i.test(text) ? 'study'
       : /\b(code|coding|debug|bug|stack trace|program|function|javascript|python|java|refactor|review this code|कोड)\b/i.test(text) ? 'code'
