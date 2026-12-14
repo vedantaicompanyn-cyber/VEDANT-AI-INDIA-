@@ -671,7 +671,7 @@ function volUpd() {
 vol.oninput = volUpd; volUpd();
 $$('[data-sw]').forEach(b => b.onclick = () => { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', v); toast(`${b.dataset.sw} ${v ? 'on' : 'off'} · preview only`); });
 $('#openApp').onclick = () => openSheet(`<h3>Open App</h3><p class="sub">Choose an app installed on this phone.</p><div class="apps">${[['YouTube', 'youtube'], ['Maps', 'map'], ['Chrome', 'globe'], ['WhatsApp', 'message-circle'], ['Spotify', 'music'], ['Gmail', 'mail'], ['Camera', 'camera'], ['Photos', 'image'], ['Phone', 'phone'], ['Messages', 'messages-square'], ['Play Store', 'store'], ['Settings', 'settings']].map(([n, i]) => `<button class="app-btn glass" data-app="${n}"><i data-lucide="${i}"></i>${n}</button>`).join('')}</div>`);
-$('#waSend').onclick = () => openSheet(`<h3>WhatsApp Agent</h3><p class="sub">Create a message with VEDA, then open WhatsApp to choose the recipient and send it yourself.</p><label for="waMsg" class="sr-only">Message</label><textarea class="field" id="waMsg">Running 10 mins late, start without me!</textarea><div style="display:flex;gap:8px;margin-top:12px"><button class="btn grow" id="waDraft"><i data-lucide="sparkles"></i>Smart draft</button><button class="btn primary grow" id="waGo"><i data-lucide="message-circle"></i>Open WhatsApp</button></div>`);
+$('#waSend').onclick = () => openSheet(`<h3>WhatsApp Agent</h3><p class="sub">Enter the recipient's full number with country code, create your message, then review and send it in WhatsApp.</p><label for="waNumber" class="sr-only">WhatsApp number with country code</label><input class="field" id="waNumber" type="tel" inputmode="numeric" autocomplete="tel" placeholder="Country code + number (e.g. 919876543210)" aria-label="WhatsApp number with country code"><label for="waMsg" class="sr-only">Message</label><textarea class="field" id="waMsg">Running 10 mins late, start without me!</textarea><div style="display:flex;gap:8px;margin-top:12px"><button class="btn grow" id="waDraft"><i data-lucide="sparkles"></i>Smart draft</button><button class="btn primary grow" id="waGo"><i data-lucide="message-circle"></i>Open WhatsApp</button></div>`);
 $('#waSum').onclick = () => openSheet(`<h3>Chat Summaries</h3><p class="sub">Sample data. Real summaries need WhatsApp access through a native app.</p><div class="slist"><div class="sum"><b>Mom · 4 messages</b>Asking about Sunday dinner and whether you&apos;ll bring dessert.</div><div class="sum"><b>Team Design · 23 messages</b>Review moved to 2:30 PM. Priya needs the icon set before then.</div><div class="sum"><b>Rahul · 7 messages</b>Wants to play tonight around 10. Nothing urgent.</div></div>`);
 $('#sheetBody').addEventListener('click', async e => {
   const app = e.target.closest('[data-app]'); if (app) { const name = app.dataset.app; closeAll(); if (!androidBridge || typeof androidBridge.launchApp !== 'function') { toast('Open App needs the VEDA Android app'); return; } const ok = androidBridge.launchApp(name); toast(ok ? 'Opening ' + name : name + ' is not installed or could not be opened'); return; }
@@ -682,8 +682,10 @@ $('#sheetBody').addEventListener('click', async e => {
   }
   if (e.target.closest('#waGo')) {
     const message = ($('#waMsg').value || '').trim();
+    const number = ($('#waNumber').value || '').replace(/\\D/g, '');
+    if (!number || number.length < 8 || number.length > 15) { toast('Enter a valid number with country code'); return; }
     if (!message) { toast('Write a message first'); return; }
-    window.location.href = 'https://wa.me/?text=' + encodeURIComponent(message);
+    window.location.href = 'https://wa.me/' + number + '?text=' + encodeURIComponent(message);
   }
 });
 $$('[data-agent]').forEach(b => b.onclick = () => { go('chat'); setTimeout(() => sendChat(b.dataset.agent), 350); });
