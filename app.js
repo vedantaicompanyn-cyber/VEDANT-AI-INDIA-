@@ -392,7 +392,24 @@ async function speak(text, force) {
     if (!res.ok || typeof data.audio !== 'string' || !data.audio) throw new Error(data.error || 'No audio returned');
     const raw = atob(data.audio), bytes = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    const blob = new Blob([bytes], { type: data.mimeType || 'audio/wav' });
+    const mime = String(data.mimeType || 'audio/wav').toLowerCase();
+    let blob;
+    if (mime.includes('audio/l16') || mime.includes('audio/pcm')) {
+      // Gemini may return headerless 16-bit PCM. Wrap it as WAV for Android WebView playback.
+      const rateMatch = mime.match(/rate=(\\d+)/);
+      const sampleRate = rateMatch ? Number(rateMatch[1]) : 24000;
+      const wav = new ArrayBuffer(44 + bytes.length), view = new DataView(wav);
+      const write = (offset, value) => { for (let i = 0; i < value.length; i++) view.setUint8(offset + i, value.charCodeAt(i)); };
+      write(0, 'RIFF'); view.setUint32(4, 36 + bytes.length, true); write(8, 'WAVE');
+      write(12, 'fmt '); view.setUint32(16, 16, true); view.setUint16(20, 1, true);
+      view.setUint16(22, 1, true); view.setUint32(24, sampleRate, true);
+      view.setUint32(28, sampleRate * 2, true); view.setUint16(32, 2, true);
+      view.setUint16(34, 16, true); write(36, 'data'); view.setUint32(40, bytes.length, true);
+      new Uint8Array(wav, 44).set(bytes);
+      blob = new Blob([wav], { type: 'audio/wav' });
+    } else {
+      blob = new Blob([bytes], { type: data.mimeType || 'audio/wav' });
+    }
     const audioUrl = URL.createObjectURL(blob), audio = new Audio(audioUrl);
     activeGeminiAudio = audio;
     audio.playbackRate = Math.max(.75, Math.min(1.5, S.speed));
