@@ -28,7 +28,7 @@ const SPEECH_LANGS = { auto: ['Auto', 'en-IN'], en: ['English', 'en-IN'], hi: ['
 
 const DEFAULTS = {
   name: 'VEDA', persona: 'jarvis', accent: '#00F0FF', autoMood: false, orbStyle: 'nebula',
-  speechLang: 'auto', voiceURI: '', pitch: 1, speed: 1, whisper: false, speak: true,
+  speechLang: 'auto', voiceURI: '', geminiVoice: 'male', pitch: 1, speed: 1, whisper: false, speak: true,
   lock: true, wake: 'Hey VEDA', wakeCustom: false, shake: true, flip: true
 };
 const S = Object.assign({}, DEFAULTS, store.get('prefs', {}), { state: 'idle', tab: 'home', rgb: [0, 240, 255] });
@@ -371,27 +371,56 @@ async function warmUp() {
 
 /* ---------- speech ---------- */
 const voices = () => ('speechSynthesis' in window ? speechSynthesis.getVoices() : []);
-function speak(text, force) {
-  if (!force && !S.speak) return Promise.resolve();
-  const clean = stripMd(text), L = detectLang(clean);
-  const lang = L === 'HI' ? 'hi-IN' : L === 'BN' ? 'bn-IN' : 'en-IN';
-  // Prefer Android's native TextToSpeech inside the installed VEDA app.
-  if (window.VEDAAndroid && typeof window.VEDAAndroid.speakText === 'function') {
-    try { window.VEDAAndroid.speakText(clean, lang, S.pitch, S.speed, S.whisper ? .25 : 1); return Promise.resolve(); }
-    catch (e) { /* fall through to browser speech */ }
+let activeGeminiAudio = null;
+function stopSpeechOutput() {
+  if (activeGeminiAudio) {
+    try { activeGeminiAudio.pause(); activeGeminiAudio.currentTime = 0; } catch (e) {}
+    activeGeminiAudio = null;
   }
-  if (!('speechSynthesis' in window)) return Promise.resolve();
-  return new Promise(res => {
+  stopSpeechOutput();
+}
+async function speak(text, force) {
+  if (!force && !S.speak) return;
+  const clean = stripMd(text), L = detectLang(clean);
+  const language = L === 'HI' ? 'hi-IN' : L === 'BN' ? 'bn-IN' : 'en-IN';
+  try {
+    const res = await fetch(API_BASE + '/api/tts', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text: clean, voice: S.geminiVoice || 'male', language })
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || typeof data.audio !== 'string' || !data.audio) throw new Error(data.error || 'No audio returned');
+    const raw = atob(data.audio), bytes = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+    const blob = new Blob([bytes], { type: data.mimeType || 'audio/wav' });
+    const audioUrl = URL.createObjectURL(blob), audio = new Audio(audioUrl);
+    activeGeminiAudio = audio;
+    audio.playbackRate = Math.max(.75, Math.min(1.5, S.speed));
+    audio.volume = S.whisper ? .25 : 1;
+    await new Promise((resolve, reject) => {
+      const finish = () => { URL.revokeObjectURL(audioUrl); if (activeGeminiAudio === audio) activeGeminiAudio = null; resolve(); };
+      audio.onended = finish;
+      audio.onerror = () => { URL.revokeObjectURL(audioUrl); if (activeGeminiAudio === audio) activeGeminiAudio = null; reject(new Error('Audio playback failed')); };
+      audio.play().catch(reject);
+    });
+    return;
+  } catch (e) {
+    if (activeGeminiAudio) { try { activeGeminiAudio.pause(); } catch (x) {} activeGeminiAudio = null; }
+    toast('Gemini voice unavailable · using device voice');
+  }
+  if (window.VEDAAndroid && typeof window.VEDAAndroid.speakText === 'function') {
+    try { window.VEDAAndroid.speakText(clean, language, S.pitch, S.speed, S.whisper ? .25 : 1); return; } catch (e) {}
+  }
+  if (!('speechSynthesis' in window)) return;
+  await new Promise(resolve => {
     try {
       speechSynthesis.cancel();
-      const u = new SpeechSynthesisUtterance(clean);
-      u.lang = lang;
+      const u = new SpeechSynthesisUtterance(clean); u.lang = language;
       const v = voices().find(x => x.voiceURI === S.voiceURI);
       if (v && v.lang.slice(0, 2) === u.lang.slice(0, 2)) u.voice = v;
       u.pitch = S.pitch; u.rate = S.speed; u.volume = S.whisper ? .25 : 1;
-      u.onend = u.onerror = () => res();
-      speechSynthesis.speak(u);
-    } catch (e) { res(); }
+      u.onend = u.onerror = resolve; speechSynthesis.speak(u);
+    } catch (e) { resolve(); }
   });
 }
 const SRClass = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -759,13 +788,9 @@ $('#orbOpts').onclick = e => { const b = e.target.closest('[data-orb]'); if (!b)
 function syncOrbOpts() { $$('#orbOpts .opt').forEach(x => x.setAttribute('aria-pressed', x.dataset.orb === S.orbStyle)); orb.classList.remove('nebula', 'reactor', 'minimal'); orb.classList.add(S.orbStyle); }
 $('#langOpts').innerHTML = Object.entries(SPEECH_LANGS).map(([k, [n]]) => `<button class="opt" data-sl="${k}" aria-pressed="${k === S.speechLang}">${n}</button>`).join('');
 $('#langOpts').onclick = e => { const b = e.target.closest('[data-sl]'); if (!b) return; S.speechLang = b.dataset.sl; savePrefs(); $$('#langOpts .opt').forEach(x => x.setAttribute('aria-pressed', x === b)); toast('Speech language · ' + SPEECH_LANGS[S.speechLang][0]); };
-function fillVoices() {
-  const list = voices().filter(v => /^(en|hi|bn)/i.test(v.lang)), sel = $('#voiceSel');
-  sel.innerHTML = '<option value="">Automatic voice</option>' + list.map(v => `<option value="${esc(v.voiceURI)}">${esc(v.name)} (${esc(v.lang)})</option>`).join('');
-  sel.value = list.some(v => v.voiceURI === S.voiceURI) ? S.voiceURI : '';
-}
-if ('speechSynthesis' in window) { fillVoices(); speechSynthesis.onvoiceschanged = fillVoices; }
-$('#voiceSel').onchange = e => { S.voiceURI = e.target.value; savePrefs(); };
+const voiceSel = $('#voiceSel');
+voiceSel.value = S.geminiVoice || 'male';
+voiceSel.onchange = e => { S.geminiVoice = e.target.value === 'female' ? 'female' : 'male'; savePrefs(); toast('Gemini voice · ' + (S.geminiVoice === 'female' ? 'Sulafat' : 'Charon')); };
 [['pitch', 'pitchOut'], ['speed', 'speedOut']].forEach(([i, o]) => {
   const el = $('#' + i); el.value = S[i];
   const u = () => { S[i] = +el.value; $('#' + o).textContent = (+el.value).toFixed(1); el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%'); };
