@@ -628,6 +628,19 @@ function addBuilder(html, prompt) {
 /* ---------- Android device controls ---------- */
 const NATIVE = 'Install the VEDA Android app to use native device controls.';
 const androidBridge = window.VEDAAndroid || null;
+window.VEDASyncPhoneControls = function () {
+  if (!androidBridge) return;
+  [['Wi-Fi', 'getWifiState'], ['Bluetooth', 'getBluetoothState']].forEach(([name, method]) => {
+    const tile = document.querySelector('[data-toggle="' + name + '"]');
+    if (!tile || typeof androidBridge[method] !== 'function') return;
+    let state = -1;
+    try { state = Number(androidBridge[method]()); } catch (_) { state = -1; }
+    if (state < 0) { tile.classList.remove('on'); tile.setAttribute('aria-pressed', 'false'); tile.dataset.stateUnknown = 'true'; }
+    else { tile.dataset.stateUnknown = 'false'; tile.classList.toggle('on', state === 1); tile.setAttribute('aria-pressed', String(state === 1)); }
+  });
+};
+window.VEDASyncPhoneControls();
+document.addEventListener('visibilitychange', () => { if (!document.hidden) window.VEDASyncPhoneControls(); });
 $$('[data-toggle]').forEach(b => b.onclick = () => {
   const feature = b.dataset.toggle;
   if (!androidBridge) { toast(feature + ' needs the VEDA Android app'); return; }
