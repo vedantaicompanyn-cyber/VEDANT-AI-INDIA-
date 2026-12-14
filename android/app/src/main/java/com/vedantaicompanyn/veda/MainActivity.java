@@ -343,12 +343,17 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface public boolean setTorch(boolean enabled) {
-            if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                pendingTorchState = enabled;
-                runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.CAMERA}, 42));
-                return false;
-            }
-            return applyTorch(enabled);
+            runOnUiThread(() -> {
+                if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                    pendingTorchState = enabled;
+                    requestPermissions(new String[]{Manifest.permission.CAMERA}, 42);
+                    return;
+                }
+                boolean ok = applyTorch(enabled);
+                if (webView != null) webView.post(() -> webView.evaluateJavascript(
+                        "window.VEDATorchResult && window.VEDATorchResult(" + enabled + "," + ok + ")", null));
+            });
+            return true;
         }
 
         private boolean applyTorch(boolean enabled) {
