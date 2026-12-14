@@ -709,7 +709,7 @@ $('#sheetBody').addEventListener('click', async e => {
         const naturalReply = "Suggested reply: Thank you so much! I'm really glad you enjoyed it.";
         answer = replyStart >= 0 ? answer.slice(0, replyStart) + naturalReply : answer.trim() + "\n" + naturalReply;
       }
-      const replyMatch = answer.match(/(?:Suggested reply|Reply)\\s*:\\s*([\\s\\S]*)/i);
+      const replyMatch = answer.match(/(?:Suggested reply|Reply)\s*:\s*([\s\S]*)/i);
       const draftedReply = (replyMatch ? replyMatch[1] : answer).trim();
       if (draftedReply) store.set('commentReplies', [draftedReply, ...recentReplies.filter(x => x !== draftedReply)].slice(0, 8));
       $('#commentResult').textContent = answer; $('#commentResult').style.display = 'block'; $('#commentCopy').style.display = 'inline-flex';
