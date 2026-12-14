@@ -711,7 +711,7 @@ $('#sheetBody').addEventListener('click', async e => {
       }
       let replyMatch = answer.match(/(?:Suggested reply|Reply)\s*:\s*([\s\S]*)/i);
       // Enforce a no-unapproved-promises rule even if the model ignores the prompt.
-      const futurePromise = /\b(?:i(?:'ll| will)|we(?:'ll| will)|coming soon|stay tuned|definitely (?:make|create|post|share|upload)|working on (?:it|a tutorial)|put (?:a|the) (?:tutorial|guide|video) together|upload(?:ing)? (?:it|a tutorial)|share (?:it|a tutorial))\b/i;
+      const futurePromise = /\b(?:i(?:'ll|\s+will)|we(?:'ll|\s+will)|coming soon|stay tuned|definitely\s+(?:make|create|post|share|upload)|working\s+on\s+(?:(?:it|this|that|a|the)\s+)?(?:tutorial|guide|video|step[- ]by[- ]step|it|this|that)|(?:i|we)\s+(?:am|are)\s+(?:working|putting|making|creating|preparing|writing|recording|uploading|sharing)|put\s+(?:a|the|this|that)\s+(?:tutorial|guide|video)\s+together|break\s+down\s+(?:the\s+)?steps\s+(?:for\s+you|clearly)|upload(?:ing)?\s+(?:it|a|the|this|that)\s+(?:tutorial|guide|video)?|share\s+(?:it|a|the|this|that)\s+(?:tutorial|guide|video)?)\b/i;
       if (replyMatch && futurePromise.test(replyMatch[1])) {
         const safeReply = /\b(?:tutorial|guide|how[- ]to|step[- ]by[- ]step)\b/i.test(input)
           ? 'Thanks for the suggestion! A tutorial on this could be helpful.'
