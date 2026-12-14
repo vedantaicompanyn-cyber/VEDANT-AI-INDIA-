@@ -377,7 +377,7 @@ function stopSpeechOutput() {
     try { activeGeminiAudio.pause(); activeGeminiAudio.currentTime = 0; } catch (e) {}
     activeGeminiAudio = null;
   }
-  stopSpeechOutput();
+  if (window.speechSynthesis) window.speechSynthesis.cancel();
 }
 async function speak(text, force) {
   if (!force && !S.speak) return;
