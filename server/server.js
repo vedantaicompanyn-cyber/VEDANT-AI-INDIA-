@@ -3,6 +3,7 @@ import http from "node:http";
 const PORT = Number(process.env.PORT || 3000);
 const API_KEY = process.env.GEMINI_API_KEY;
 const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const TTS_MODEL = process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts";
 const API_BASE = (process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
 const THINKING_BUDGET = process.env.GEMINI_THINKING_BUDGET === undefined || process.env.GEMINI_THINKING_BUDGET === ""
   ? null : Number(process.env.GEMINI_THINKING_BUDGET);
@@ -171,6 +172,49 @@ const server = http.createServer(async (req, res) => {
   if (req.method === "GET" && url.pathname === "/health") {
     return send(res, 200, { ok: true, service: "VEDA API", configured: Boolean(API_KEY) });
   }
+  if (req.method === "POST" && url.pathname === "/api/tts") {
+    if (!withinRateLimit(req)) return send(res, 429, { error: "Too many requests. Please wait a moment." });
+    if (!API_KEY) return send(res, 503, { error: "AI service is not configured on the server yet." });
+    if (!req.headers["content-type"]?.includes("application/json")) {
+      return send(res, 415, { error: "Content-Type must be application/json" });
+    }
+    try {
+      const body = await readJson(req);
+      const text = typeof body?.text === "string" ? body.text.trim() : "";
+      const voice = body?.voice === "female" ? "Sulafat" : body?.voice === "male" ? "Charon" : "";
+      const languageCode = ["hi-IN", "bn-IN", "en-IN"].includes(body?.language) ? body.language : "en-IN";
+      if (!text || text.length > 1800 || !voice) return send(res, 400, { error: "Invalid speech request." });
+      const response = await fetch(
+        `${API_BASE}/models/${encodeURIComponent(TTS_MODEL)}:generateContent`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text }] }],
+            generationConfig: {
+              responseModalities: ["AUDIO"],
+              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } }, languageCode }
+            }
+          }),
+          signal: AbortSignal.timeout(45_000)
+        }
+      );
+      if (!response.ok) {
+        const errorBody = await response.json().catch(() => ({}));
+        console.error("Gemini TTS error:", response.status, JSON.stringify({ status: errorBody?.error?.status, message: errorBody?.error?.message, code: errorBody?.error?.code }));
+        return send(res, 502, { error: "Gemini voice could not be generated. Check TTS model access and try again." });
+      }
+      const data = await response.json();
+      const audioPart = data.candidates?.[0]?.content?.parts?.find(part => part.inlineData?.data);
+      if (!audioPart) return send(res, 502, { error: "Gemini returned no audio. Please retry." });
+      return send(res, 200, { audio: audioPart.inlineData.data, mimeType: audioPart.inlineData.mimeType || "audio/wav" });
+    } catch (error) {
+      if (error.message === "BODY_TOO_LARGE" || error instanceof SyntaxError) return send(res, 400, { error: "Invalid speech request." });
+      console.error("TTS route failed:", error.name || "Error");
+      return send(res, 500, { error: "Voice generation failed. Please try again." });
+    }
+  }
+
   if (req.method !== "POST" || url.pathname !== "/api/chat") {
     return send(res, 404, { error: "Not found" });
   }
