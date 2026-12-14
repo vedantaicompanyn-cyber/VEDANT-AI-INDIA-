@@ -54,6 +54,18 @@ function buildSystemPrompt({ name, persona, source, mode, memories, accent }) {
       `Use inline CSS and JavaScript only: no external scripts, fonts, images or network requests. Mobile-first, responsive, accessible, polished modern design with ${accent} as the highlight colour. ` +
       "The page runs inside a sandboxed iframe, so do not use localStorage, cookies, alert() or window.top. After the code block add at most two short sentences describing what you built."
     );
+  } else if (mode === "code") {
+    parts.push(
+      "CODING ASSISTANT MODE: act as a senior software engineer and patient mentor. Diagnose the root cause, explain it briefly, then provide corrected, runnable code. Preserve the user's language and existing stack. State assumptions, edge cases and a small test when useful. Never claim code was executed or tested unless a tool actually did so. If the user has not supplied enough code or an error message, ask for the single most useful missing detail."
+    );
+  } else if (mode === "study") {
+    parts.push(
+      "STUDY MODE: teach the topic progressively for the user's likely level. Start with a plain-language explanation, then key concepts, a concrete example, concise revision notes and (when useful) 3 short quiz questions with answers hidden until requested. Correct misconceptions gently. Do not invent facts or pretend to know the user's syllabus."
+    );
+  } else if (mode === "research") {
+    parts.push(
+      "RESEARCH MODE: use Google Search grounding for current or factual research. Separate verified findings from interpretation, prefer primary and authoritative sources, include dates where relevant, and explain uncertainty or conflicting evidence. End with a concise conclusion and source links. Never fabricate citations or claim a search was performed if grounding results are absent."
+    );
   } else if (source === "voice") {
     parts.push("Your reply will be spoken aloud: keep it to one to three short sentences, with no markdown, lists or emojis.");
   } else {
@@ -155,7 +167,7 @@ function parseChat(body) {
     ? body.memories.filter(item => typeof item === "string" && item.trim()).slice(0, 20).map(item => item.trim().slice(0, 200))
     : [];
   const persona = Object.hasOwn(PERSONAS, body.persona) ? body.persona : "jarvis";
-  const mode = body.mode === "build" ? "build" : "chat";
+  const mode = ["build", "code", "study", "research"].includes(body.mode) ? body.mode : "chat";
   const source = body.source === "voice" ? "voice" : "chat";
   const accent = typeof body.accent === "string" && /^#[0-9a-f]{6}$/i.test(body.accent) ? body.accent : "#00F0FF";
   return { contents, memories, persona, mode, source, accent, name: cleanName(body.name) };
@@ -240,8 +252,8 @@ const server = http.createServer(async (req, res) => {
   try {
     const chat = parseChat(await readJson(req));
     const generationConfig = {
-      temperature: chat.mode === "build" ? 0.8 : 0.7,
-      maxOutputTokens: chat.mode === "build" ? 8192 : chat.source === "voice" ? 500 : 1200
+      temperature: chat.mode === "build" ? 0.8 : chat.mode === "code" ? 0.25 : chat.mode === "research" ? 0.35 : 0.55,
+      maxOutputTokens: chat.mode === "build" ? 8192 : chat.mode === "research" ? 4096 : chat.mode === "study" || chat.mode === "code" ? 3072 : chat.source === "voice" ? 500 : 1200
     };
     if (THINKING_BUDGET !== null && Number.isFinite(THINKING_BUDGET)) {
       generationConfig.thinkingConfig = { thinkingBudget: THINKING_BUDGET };
@@ -258,7 +270,8 @@ const server = http.createServer(async (req, res) => {
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: buildSystemPrompt(chat) }] },
           contents: chat.contents,
-          generationConfig
+          generationConfig,
+          ...(chat.mode === "research" ? { tools: [{ google_search: {} }] } : {})
         }),
         signal: AbortSignal.timeout(chat.mode === "build" ? 60_000 : 30_000)
       }
@@ -270,9 +283,17 @@ const server = http.createServer(async (req, res) => {
       return send(res, 502, { error: "The AI provider could not complete the request. Please try again." });
     }
     const data = await response.json();
-    const reply = data.candidates?.[0]?.content?.parts
+    let reply = data.candidates?.[0]?.content?.parts
       ?.map(part => part.text || "").join("").trim();
     if (!reply) return send(res, 502, { error: "The AI provider returned an empty response." });
+    if (chat.mode === "research") {
+      const chunks = data.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+      const sources = [...new Map(chunks
+        .map(chunk => chunk.web)
+        .filter(web => web && typeof web.uri === "string" && /^https:\/\//i.test(web.uri))
+        .map(web => [web.uri, { title: String(web.title || web.uri).slice(0, 180), uri: web.uri }])).values()].slice(0, 8);
+      if (sources.length) reply += "\n\nSources:\n" + sources.map((source, i) => `- ${source.title}: ${source.uri}`).join("\n");
+    }
     return send(res, 200, { reply });
   } catch (error) {
     if (error.message === "BODY_TOO_LARGE") return send(res, 413, { error: "Request is too large." });
