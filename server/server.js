@@ -182,32 +182,45 @@ const server = http.createServer(async (req, res) => {
       const body = await readJson(req);
       const text = typeof body?.text === "string" ? body.text.trim() : "";
       const voice = body?.voice === "female" ? "Sulafat" : body?.voice === "male" ? "Charon" : "";
-      const languageCode = ["hi-IN", "bn-IN", "en-IN"].includes(body?.language) ? body.language : "en-IN";
       if (!text || text.length > 1800 || !voice) return send(res, 400, { error: "Invalid speech request." });
-      const response = await fetch(
-        `${API_BASE}/models/${encodeURIComponent(TTS_MODEL)}:generateContent`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY },
-          body: JSON.stringify({
-            contents: [{ role: "user", parts: [{ text }] }],
-            generationConfig: {
-              responseModalities: ["AUDIO"],
-              speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: voice } }, languageCode }
-            }
-          }),
-          signal: AbortSignal.timeout(45_000)
-        }
-      );
+
+      // Gemini 3.8 TTS uses the Interactions API, not the legacy generateContent audio schema.
+      const response = await fetch(`${API_BASE}/interactions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": API_KEY },
+        body: JSON.stringify({
+          model: TTS_MODEL,
+          input: [{
+            type: "user_input",
+            content: [{ type: "text", text }]
+          }],
+          response_format: { type: "audio" },
+          generation_config: { speech_config: [{ voice }] }
+        }),
+        signal: AbortSignal.timeout(45_000)
+      });
       if (!response.ok) {
         const errorBody = await response.json().catch(() => ({}));
-        console.error("Gemini TTS error:", response.status, JSON.stringify({ status: errorBody?.error?.status, message: errorBody?.error?.message, code: errorBody?.error?.code }));
-        return send(res, 502, { error: "Gemini voice could not be generated. Check TTS model access and try again." });
+        console.error("Gemini TTS error:", response.status, JSON.stringify({
+          status: errorBody?.error?.status,
+          message: errorBody?.error?.message,
+          code: errorBody?.error?.code
+        }));
+        return send(res, 502, {
+          error: "Gemini voice could not be generated.",
+          providerStatus: response.status
+        });
       }
       const data = await response.json();
-      const audioPart = data.candidates?.[0]?.content?.parts?.find(part => part.inlineData?.data);
+      const audioPart = (data.steps || [])
+        .filter(step => step.type === "model_output")
+        .flatMap(step => step.content || [])
+        .find(part => part.type === "audio" && part.data);
       if (!audioPart) return send(res, 502, { error: "Gemini returned no audio. Please retry." });
-      return send(res, 200, { audio: audioPart.inlineData.data, mimeType: audioPart.inlineData.mimeType || "audio/wav" });
+      return send(res, 200, {
+        audio: audioPart.data,
+        mimeType: audioPart.mime_type || "audio/wav"
+      });
     } catch (error) {
       if (error.message === "BODY_TOO_LARGE" || error instanceof SyntaxError) return send(res, 400, { error: "Invalid speech request." });
       console.error("TTS route failed:", error.name || "Error");
