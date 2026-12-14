@@ -600,8 +600,13 @@ async function sendChat(text, opt = {}) {
   msgs.appendChild(ty); msgs.scrollTop = msgs.scrollHeight;
   try {
     const build = isBuild(text);
+    const mode = build ? 'build'
+      : /\b(research|researcher|sources?|latest facts|current information|compare studies|web search|सर्च करके|रिसर्च)\b/i.test(text) ? 'research'
+      : /\b(study|teach me|explain step by step|notes|quiz|exam|flashcards|पढ़ाई|समझाओ|नोट्स|क्विज़)\b/i.test(text) ? 'study'
+      : /\b(code|coding|debug|bug|stack trace|program|function|javascript|python|java|refactor|review this code|कोड)\b/i.test(text) ? 'code'
+      : 'chat';
     if (build && S.engine === 'cloud' && typeof isMultiTask === 'function' && isMultiTask(text)) { ty.remove(); await runMultiAgent(text); return; }
-    const reply = await ask(text, { mode: build ? 'build' : 'chat' });
+    const reply = await ask(text, { mode });
     ty.remove();
     const html = build ? extractHtml(reply) : '';
     if (html) { addMsg('ai', reply.replace(/```[\s\S]*?(```|$)/g, '').trim() || 'Here is your build. Preview it below, or download the code.'); addBuilder(html, text); }
