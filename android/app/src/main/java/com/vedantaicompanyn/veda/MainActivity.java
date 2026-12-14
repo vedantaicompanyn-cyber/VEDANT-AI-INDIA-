@@ -8,6 +8,9 @@ import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
 import android.media.AudioManager;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
+import android.bluetooth.BluetoothAdapter;
+import android.bluetooth.BluetoothManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
@@ -120,6 +123,11 @@ public class MainActivity extends Activity {
         Bundle params = new Bundle();
         params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, Math.max(0f, Math.min(1f, volume)));
         textToSpeech.speak(text, TextToSpeech.QUEUE_FLUSH, params, "veda-" + System.currentTimeMillis());
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (webView != null) webView.postDelayed(() -> webView.evaluateJavascript("window.VEDASyncPhoneControls && window.VEDASyncPhoneControls()", null), 250);
     }
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
@@ -253,6 +261,25 @@ public class MainActivity extends Activity {
                 GoogleSignIn.getClient(MainActivity.this, new GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN).build()).signOut();
             });
         }
+        @JavascriptInterface public int getWifiState() {
+            try {
+                WifiManager wifi = (WifiManager) getApplicationContext().getSystemService(WIFI_SERVICE);
+                return wifi != null && wifi.isWifiEnabled() ? 1 : 0;
+            } catch (Exception e) { return -1; }
+        }
+
+        @JavascriptInterface public int getBluetoothState() {
+            if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, 46));
+                return -1;
+            }
+            try {
+                BluetoothManager manager = (BluetoothManager) getSystemService(BLUETOOTH_SERVICE);
+                BluetoothAdapter adapter = manager == null ? null : manager.getAdapter();
+                return adapter == null ? 0 : (adapter.isEnabled() ? 1 : 0);
+            } catch (SecurityException e) { return -1; }
+        }
+
         @JavascriptInterface public boolean openWifiSettings() {
             runOnUiThread(() -> {
                 if (Build.VERSION.SDK_INT >= 29)
