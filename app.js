@@ -672,12 +672,14 @@ $$('[data-toggle]').forEach(b => b.onclick = () => {
   }
 });
 const vol = $('#vol');
-function volUpd() {
+function volUpd(applyToDevice = true) {
   vol.style.setProperty('--p', vol.value + '%');
   $('#volOut').textContent = vol.value + '%';
-  if (androidBridge) androidBridge.setMediaVolume(Number(vol.value));
+  if (applyToDevice && androidBridge) androidBridge.setMediaVolume(Number(vol.value));
 }
-vol.oninput = volUpd; volUpd();
+vol.oninput = () => volUpd(true);
+// Show the saved slider position without unexpectedly changing phone volume on launch.
+volUpd(false);
 $$('[data-sw]').forEach(b => b.onclick = () => { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', v); toast(`${b.dataset.sw} ${v ? 'on' : 'off'} · preview only`); });
 $('#openApp').onclick = () => openSheet(`<h3>Open App</h3><p class="sub">Choose an app installed on this phone.</p><div class="apps">${[['YouTube', 'youtube'], ['Maps', 'map'], ['Chrome', 'globe'], ['WhatsApp', 'message-circle'], ['Spotify', 'music'], ['Gmail', 'mail'], ['Camera', 'camera'], ['Photos', 'image'], ['Phone', 'phone'], ['Messages', 'messages-square'], ['Play Store', 'store'], ['Settings', 'settings']].map(([n, i]) => `<button class="app-btn glass" data-app="${n}"><i data-lucide="${i}"></i>${n}</button>`).join('')}</div>`);
 $('#waSend').onclick = () => openSheet(`<h3>WhatsApp Agent</h3><p class="sub">Enter the recipient's full number with country code, create your message, then review and send it in WhatsApp.</p><label for="waNumber" class="sr-only">WhatsApp number with country code</label><input class="field" id="waNumber" type="tel" inputmode="numeric" autocomplete="tel" placeholder="Country code + number (e.g. 919876543210)" aria-label="WhatsApp number with country code"><label for="waMsg" class="sr-only">Message</label><textarea class="field" id="waMsg">Running 10 mins late, start without me!</textarea><div style="display:flex;gap:8px;margin-top:12px"><button class="btn grow" id="waDraft"><i data-lucide="sparkles"></i>Smart draft</button><button class="btn primary grow" id="waGo"><i data-lucide="message-circle"></i>Open WhatsApp</button></div>`);
