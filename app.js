@@ -657,7 +657,7 @@ $$('[data-toggle]').forEach(b => b.onclick = () => {
   if (feature === 'Torch') {
     const on = !b.classList.contains('on');
     const ok = androidBridge.setTorch(on);
-    if (!ok) { toast('Torch unavailable or camera permission needed'); return; }
+    if (!ok) { toast('Torch permission requested or unavailable'); return; }
     b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
     toast('Torch ' + (on ? 'on' : 'off'));
   }
@@ -670,12 +670,12 @@ function volUpd() {
 }
 vol.oninput = volUpd; volUpd();
 $$('[data-sw]').forEach(b => b.onclick = () => { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', v); toast(`${b.dataset.sw} ${v ? 'on' : 'off'} · preview only`); });
-$('#openApp').onclick = () => openSheet(`<h3>Open App</h3><p class="sub">${esc(NATIVE)}</p><div class="apps">${[['YouTube', 'youtube'], ['Maps', 'map'], ['Spotify', 'music'], ['Gmail', 'mail'], ['Camera', 'camera'], ['Settings', 'settings']].map(([n, i]) => `<button class="app-btn glass" data-app="${n}"><i data-lucide="${i}"></i>${n}</button>`).join('')}</div>`);
+$('#openApp').onclick = () => openSheet(`<h3>Open App</h3><p class="sub">Choose an app installed on this phone.</p><div class="apps">${[['YouTube', 'youtube'], ['Maps', 'map'], ['Spotify', 'music'], ['Gmail', 'mail'], ['Camera', 'camera'], ['Settings', 'settings']].map(([n, i]) => `<button class="app-btn glass" data-app="${n}"><i data-lucide="${i}"></i>${n}</button>`).join('')}</div>`);
 let waContact = 'Rahul';
 $('#waSend').onclick = () => { waContact = 'Rahul'; openSheet(`<h3>WhatsApp Agent</h3><p class="sub">Preview. Use Smart draft to write the message with AI. Sending needs the native app.</p><div class="contacts" id="contacts">${['Rahul', 'Mom', 'Priya', 'Team Design'].map((c, i) => `<button class="opt" aria-pressed="${!i}" data-c="${c}">${c}</button>`).join('')}</div><label for="waMsg" class="sr-only">Message</label><textarea class="field" id="waMsg">Running 10 mins late, start without me!</textarea><div style="display:flex;gap:8px;margin-top:12px"><button class="btn grow" id="waDraft"><i data-lucide="sparkles"></i>Smart draft</button><button class="btn primary grow" id="waGo"><i data-lucide="copy"></i>Copy</button></div>`); };
 $('#waSum').onclick = () => openSheet(`<h3>Chat Summaries</h3><p class="sub">Sample data. Real summaries need WhatsApp access through a native app.</p><div class="slist"><div class="sum"><b>Mom · 4 messages</b>Asking about Sunday dinner and whether you&apos;ll bring dessert.</div><div class="sum"><b>Team Design · 23 messages</b>Review moved to 2:30 PM. Priya needs the icon set before then.</div><div class="sum"><b>Rahul · 7 messages</b>Wants to play tonight around 10. Nothing urgent.</div></div>`);
 $('#sheetBody').addEventListener('click', async e => {
-  const app = e.target.closest('[data-app]'); if (app) { closeAll(); runTask(`Opening ${app.dataset.app}…`, ['Preview mode', `Launching ${app.dataset.app}`, 'Done'], `${app.dataset.app} (demo, nothing was opened)`); return; }
+  const app = e.target.closest('[data-app]'); if (app) { const name = app.dataset.app; closeAll(); if (!androidBridge || typeof androidBridge.launchApp !== 'function') { toast('Open App needs the VEDA Android app'); return; } const ok = androidBridge.launchApp(name); toast(ok ? 'Opening ' + name : name + ' is not installed or could not be opened'); return; }
   const c = e.target.closest('[data-c]'); if (c) { waContact = c.dataset.c; $$('#contacts .opt').forEach(o => o.setAttribute('aria-pressed', o === c)); }
   if (e.target.closest('#waDraft')) {
     const btn = e.target.closest('#waDraft'), box = $('#waMsg'); btn.disabled = true;
@@ -862,3 +862,10 @@ async function boot() {
   await wait(600); $('#splash').remove(); orb.classList.remove('spawn');
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+
+window.VEDATorchResult = function (enabled, ok) {
+  const tile = document.querySelector('[data-toggle="Torch"]');
+  if (!tile) return;
+  if (ok) { tile.classList.toggle('on', !!enabled); tile.setAttribute('aria-pressed', String(!!enabled)); toast('Torch ' + (enabled ? 'on' : 'off')); }
+  else { tile.classList.remove('on'); tile.setAttribute('aria-pressed', 'false'); toast('Torch permission denied or flash unavailable'); }
+};
