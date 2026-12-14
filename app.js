@@ -700,7 +700,7 @@ $('#sheetBody').addEventListener('click', async e => {
       const recentNote = recentReplies.length
         ? ' Recent replies already used; avoid repeating their wording or opening: ' + recentReplies.map(x => '"' + x.slice(0, 180) + '"').join(' | ')
         : '';
-      const prompt = 'You are Comment AI for a social media creator. Analyze the user-provided comment and return exactly these sections: Category: Positive / Negative / Neutral / Spam (choose one); Intent: one short sentence; Suggested reply: one concise, natural reply that sounds like a real creator talking to their audience. Match the comment language and script. Keep it warm, specific to the actual words and details in the comment, respectful and conversational. Mention one relevant detail from the comment when possible. Avoid generic replies that could fit any comment. Vary sentence structure and opening naturally; do not force a thank-you when the comment is a question or criticism. Do not invent context or promise future content unless the commenter asks. Use the current persona only as a light tone guide. Avoid robotic, corporate or overly formal phrases such as “Gratitude noted”, “we shall endeavor”, “acknowledged” or “your appreciation is noted”. For positive comments, thank the person naturally; for criticism, respond calmly without arguing; for spam or abuse, recommend hiding/reporting instead of engaging. Do not add fake promises, hashtags or unnecessary emojis. Do not claim you posted anything.' + recentNote + ' Comment: ' + input.slice(0, 2000);
+      const prompt = 'You are Comment AI for a social media creator. Analyze the user-provided comment and return exactly these sections: Category: Positive / Negative / Neutral / Spam (choose one); Intent: one short sentence; Suggested reply: one concise, natural reply that sounds like a real creator talking to their audience. Match the comment language and script. Keep it warm, specific to the actual words and details in the comment, respectful and conversational. Mention one relevant detail from the comment when possible. Avoid generic replies that could fit any comment. Vary sentence structure and opening naturally; do not force a thank-you when the comment is a question or criticism. Never promise, announce, schedule or imply that the creator will make, upload, post, share or deliver future content. A request for a tutorial is only a suggestion, not permission to commit. Acknowledge it positively without committing; for example, “Thanks for the suggestion! A tutorial on this could be helpful.” Only include a firm commitment when the creator explicitly provided that commitment in the comment context. Use the current persona only as a light tone guide. Avoid robotic, corporate or overly formal phrases such as “Gratitude noted”, “we shall endeavor”, “acknowledged” or “your appreciation is noted”. For positive comments, thank the person naturally; for criticism, respond calmly without arguing; for spam or abuse, recommend hiding/reporting instead of engaging. Do not add fake promises, hashtags or unnecessary emojis. Do not claim you posted anything.' + recentNote + ' Comment: ' + input.slice(0, 2000);
       let answer = await ask(prompt, { source: 'chat', noHistory: true });
       // Replace robotic suggested replies reliably, even if the model changes its wording.
       const roboticReply = /\b(?:gratitude|acknowledged|endeavor|maintain (?:this )?standard|appreciation is noted)\b/i;
@@ -709,7 +709,16 @@ $('#sheetBody').addEventListener('click', async e => {
         const naturalReply = "Suggested reply: Thank you so much! I'm really glad you enjoyed it.";
         answer = replyStart >= 0 ? answer.slice(0, replyStart) + naturalReply : answer.trim() + "\n" + naturalReply;
       }
-      const replyMatch = answer.match(/(?:Suggested reply|Reply)\s*:\s*([\s\S]*)/i);
+      let replyMatch = answer.match(/(?:Suggested reply|Reply)\s*:\s*([\s\S]*)/i);
+      // Enforce a no-unapproved-promises rule even if the model ignores the prompt.
+      const futurePromise = /\b(?:i(?:'ll| will)|we(?:'ll| will)|coming soon|stay tuned|definitely (?:make|create|post|share|upload)|working on (?:it|a tutorial)|put (?:a|the) (?:tutorial|guide|video) together|upload(?:ing)? (?:it|a tutorial)|share (?:it|a tutorial))\b/i;
+      if (replyMatch && futurePromise.test(replyMatch[1])) {
+        const safeReply = /\b(?:tutorial|guide|how[- ]to|step[- ]by[- ]step)\b/i.test(input)
+          ? 'Thanks for the suggestion! A tutorial on this could be helpful.'
+          : 'Thanks for the feedback! I appreciate you sharing it.';
+        answer = answer.slice(0, replyMatch.index) + 'Suggested reply: ' + safeReply;
+        replyMatch = answer.match(/(?:Suggested reply|Reply)\s*:\s*([\s\S]*)/i);
+      }
       const draftedReply = (replyMatch ? replyMatch[1] : answer).trim();
       if (draftedReply) store.set('commentReplies', [draftedReply, ...recentReplies.filter(x => x !== draftedReply)].slice(0, 8));
       $('#commentResult').textContent = answer; $('#commentResult').style.display = 'block'; $('#commentCopy').style.display = 'inline-flex';
