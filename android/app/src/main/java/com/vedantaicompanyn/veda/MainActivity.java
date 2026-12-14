@@ -53,6 +53,7 @@ public class MainActivity extends Activity {
     private String pendingSpeech, pendingLanguage;
     private float pendingPitch = 1f, pendingRate = 1f, pendingVolume = 1f;
     private Boolean pendingTorchState = null;
+    private boolean bluetoothPermissionRequestPending = false;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -196,6 +197,14 @@ public class MainActivity extends Activity {
             }
             return;
         }
+        if (requestCode == 46) {
+            bluetoothPermissionRequestPending = false;
+            if (webView != null) webView.postDelayed(() -> {
+                if (webView != null) webView.evaluateJavascript(
+                        "window.VEDASyncPhoneControls && window.VEDASyncPhoneControls()", null);
+            }, 300);
+            return;
+        }
         if (requestCode == 41 && pendingWebPermission != null) {
             boolean granted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
                     && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
@@ -295,7 +304,10 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public int getBluetoothState() {
             if (Build.VERSION.SDK_INT >= 31 && checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
-                runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, 46));
+                if (!bluetoothPermissionRequestPending) {
+                    bluetoothPermissionRequestPending = true;
+                    runOnUiThread(() -> requestPermissions(new String[]{Manifest.permission.BLUETOOTH_CONNECT}, 46));
+                }
                 return -1;
             }
             try {
