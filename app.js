@@ -656,10 +656,12 @@ $$('[data-toggle]').forEach(b => b.onclick = () => {
   }
   if (feature === 'Torch') {
     const on = !b.classList.contains('on');
-    const ok = androidBridge.setTorch(on);
-    if (!ok) { toast('Torch permission requested or unavailable'); return; }
-    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
-    toast('Torch ' + (on ? 'on' : 'off'));
+    try {
+      const accepted = androidBridge.setTorch(on);
+      if (!accepted) toast('Could not start torch control');
+    } catch (_) {
+      toast('Torch control unavailable on this device');
+    }
   }
 });
 const vol = $('#vol');
