@@ -697,10 +697,12 @@ $('#sheetBody').addEventListener('click', async e => {
     try {
       const prompt = 'You are Comment AI for a social media creator. Analyze the user-provided comment and return exactly these sections: Category: Positive / Negative / Neutral / Spam (choose one); Intent: one short sentence; Suggested reply: one concise, natural reply that sounds like a real creator talking to their audience. Match the comment language and script. Keep it warm, specific to the comment, respectful and conversational; use the current persona only as a light tone guide. Avoid robotic, corporate or overly formal phrases such as “Gratitude noted”, “we shall endeavor”, “acknowledged” or “your appreciation is noted”. For positive comments, thank the person naturally; for criticism, respond calmly without arguing; for spam or abuse, recommend hiding/reporting instead of engaging. Do not add fake promises, hashtags or unnecessary emojis. Do not claim you posted anything. Comment: ' + input.slice(0, 2000);
       let answer = await ask(prompt, { source: 'chat', noHistory: true });
-      // Guard against the model returning the exact formal phrases despite the prompt.
-      const roboticReply = /(?:gratitude noted|we shall endeavor|acknowledged|your appreciation is noted|maintain this standard)/i;
+      // Replace robotic suggested replies reliably, even if the model changes its wording.
+      const roboticReply = /\\b(?:gratitude|acknowledged|endeavor|maintain (?:this )?standard|appreciation is noted)\\b/i;
       if (roboticReply.test(answer)) {
-        answer = answer.replace(/(Suggested reply\\s*:\\s*)([\\s\\S]*)/i, "$1Thank you so much! I'm really glad you enjoyed it.");
+        const replyStart = answer.search(/suggested\\s+reply\\s*:/i);
+        const naturalReply = "Suggested reply: Thank you so much! I'm really glad you enjoyed it.";
+        answer = replyStart >= 0 ? answer.slice(0, replyStart) + naturalReply : answer.trim() + "\\n" + naturalReply;
       }
       $('#commentResult').textContent = answer; $('#commentResult').style.display = 'block'; $('#commentCopy').style.display = 'inline-flex';
     } catch (err) { toast(friendlyError(err)); }
