@@ -41,6 +41,7 @@ public class MainActivity extends Activity {
     private static final String APP_URL = "https://vedantaicompanyn-cyber.github.io/VEDANT-AI-INDIA-/";
     private static final String APP_HOST = "vedantaicompanyn-cyber.github.io";
     private WebView webView;
+    private VedaAndroidBridge androidBridge;
     private ValueCallback<Uri[]> pendingFileChooser;
     private PermissionRequest pendingWebPermission;
     private TextToSpeech textToSpeech;
@@ -72,7 +73,8 @@ public class MainActivity extends Activity {
         webView.getSettings().setJavaScriptEnabled(true);
         webView.getSettings().setDomStorageEnabled(true);
         webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
-        webView.addJavascriptInterface(new VedaAndroidBridge(), "VEDAAndroid");
+        androidBridge = new VedaAndroidBridge();
+        webView.addJavascriptInterface(androidBridge, "VEDAAndroid");
         webView.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
@@ -168,7 +170,7 @@ public class MainActivity extends Activity {
             if (pendingTorchState != null && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                 boolean desired = pendingTorchState;
                 pendingTorchState = null;
-                boolean ok = applyTorch(desired);
+                boolean ok = androidBridge != null && androidBridge.applyTorch(desired);
                 if (webView != null) webView.post(() -> webView.evaluateJavascript("window.VEDATorchResult && window.VEDATorchResult(" + desired + "," + ok + ")", null));
             } else {
                 pendingTorchState = null;
