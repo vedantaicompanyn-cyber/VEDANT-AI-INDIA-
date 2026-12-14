@@ -374,8 +374,14 @@ public class MainActivity extends Activity {
             switch (name) {
                 case "youtube": packageName = "com.google.android.youtube"; break;
                 case "maps": packageName = "com.google.android.apps.maps"; break;
+                case "chrome": packageName = "com.android.chrome"; break;
+                case "whatsapp": packageName = "com.whatsapp"; break;
                 case "spotify": packageName = "com.spotify.music"; break;
                 case "gmail": packageName = "com.google.android.gm"; break;
+                case "photos": packageName = "com.google.android.apps.photos"; break;
+                case "phone": packageName = "com.google.android.dialer"; break;
+                case "messages": packageName = "com.google.android.apps.messaging"; break;
+                case "play store": packageName = "com.android.vending"; break;
                 case "camera":
                     runOnUiThread(() -> { try { startActivity(new Intent("android.media.action.IMAGE_CAPTURE")); } catch (Exception e) { Toast.makeText(MainActivity.this, "Camera app unavailable", Toast.LENGTH_SHORT).show(); } });
                     return true;
