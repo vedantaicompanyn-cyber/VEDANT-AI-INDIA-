@@ -428,9 +428,29 @@ async function speak(text, force) {
     return;
   } catch (e) {
     if (activeGeminiAudio) { try { activeGeminiAudio.pause(); } catch (x) {} activeGeminiAudio = null; }
-    // Cloud voice is the selected output engine. Never silently fall back to
-    // Android/browser TTS, which ignores the Gemini male/female voice choice.
-    toast('Gemini Cloud TTS unavailable · check server/model');
+    // Keep VEDA audible when the cloud TTS endpoint is temporarily unavailable.
+    // Prefer the native Android engine, then browser speech as a last resort.
+    try {
+      if (window.VEDAAndroid && typeof window.VEDAAndroid.speakText === 'function') {
+        window.VEDAAndroid.speakText(clean, language, S.pitch || 1, S.speed || 1, S.whisper ? 0.25 : 1);
+        toast('Using device voice · cloud voice unavailable');
+        return;
+      }
+    } catch (nativeError) { console.warn('VEDA native TTS fallback:', nativeError); }
+    try {
+      if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
+        const utterance = new SpeechSynthesisUtterance(clean);
+        utterance.lang = language;
+        utterance.pitch = Math.max(0.5, Math.min(2, Number(S.pitch) || 1));
+        utterance.rate = Math.max(0.5, Math.min(2, Number(S.speed) || 1));
+        utterance.volume = S.whisper ? 0.25 : 1;
+        speechSynthesis.cancel();
+        speechSynthesis.speak(utterance);
+        toast('Using browser voice · cloud voice unavailable');
+        return;
+      }
+    } catch (browserError) { console.warn('VEDA browser TTS fallback:', browserError); }
+    toast('Voice unavailable · check device speech settings');
     return;
   }
 }
