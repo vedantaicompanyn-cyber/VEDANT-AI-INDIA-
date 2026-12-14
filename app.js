@@ -671,18 +671,20 @@ function volUpd() {
 vol.oninput = volUpd; volUpd();
 $$('[data-sw]').forEach(b => b.onclick = () => { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', v); toast(`${b.dataset.sw} ${v ? 'on' : 'off'} · preview only`); });
 $('#openApp').onclick = () => openSheet(`<h3>Open App</h3><p class="sub">Choose an app installed on this phone.</p><div class="apps">${[['YouTube', 'youtube'], ['Maps', 'map'], ['Chrome', 'globe'], ['WhatsApp', 'message-circle'], ['Spotify', 'music'], ['Gmail', 'mail'], ['Camera', 'camera'], ['Photos', 'image'], ['Phone', 'phone'], ['Messages', 'messages-square'], ['Play Store', 'store'], ['Settings', 'settings']].map(([n, i]) => `<button class="app-btn glass" data-app="${n}"><i data-lucide="${i}"></i>${n}</button>`).join('')}</div>`);
-let waContact = 'Rahul';
-$('#waSend').onclick = () => { waContact = 'Rahul'; openSheet(`<h3>WhatsApp Agent</h3><p class="sub">Preview. Use Smart draft to write the message with AI. Sending needs the native app.</p><div class="contacts" id="contacts">${['Rahul', 'Mom', 'Priya', 'Team Design'].map((c, i) => `<button class="opt" aria-pressed="${!i}" data-c="${c}">${c}</button>`).join('')}</div><label for="waMsg" class="sr-only">Message</label><textarea class="field" id="waMsg">Running 10 mins late, start without me!</textarea><div style="display:flex;gap:8px;margin-top:12px"><button class="btn grow" id="waDraft"><i data-lucide="sparkles"></i>Smart draft</button><button class="btn primary grow" id="waGo"><i data-lucide="copy"></i>Copy</button></div>`); };
+$('#waSend').onclick = () => openSheet(`<h3>WhatsApp Agent</h3><p class="sub">Create a message with VEDA, then open WhatsApp to choose the recipient and send it yourself.</p><label for="waMsg" class="sr-only">Message</label><textarea class="field" id="waMsg">Running 10 mins late, start without me!</textarea><div style="display:flex;gap:8px;margin-top:12px"><button class="btn grow" id="waDraft"><i data-lucide="sparkles"></i>Smart draft</button><button class="btn primary grow" id="waGo"><i data-lucide="message-circle"></i>Open WhatsApp</button></div>`);
 $('#waSum').onclick = () => openSheet(`<h3>Chat Summaries</h3><p class="sub">Sample data. Real summaries need WhatsApp access through a native app.</p><div class="slist"><div class="sum"><b>Mom · 4 messages</b>Asking about Sunday dinner and whether you&apos;ll bring dessert.</div><div class="sum"><b>Team Design · 23 messages</b>Review moved to 2:30 PM. Priya needs the icon set before then.</div><div class="sum"><b>Rahul · 7 messages</b>Wants to play tonight around 10. Nothing urgent.</div></div>`);
 $('#sheetBody').addEventListener('click', async e => {
   const app = e.target.closest('[data-app]'); if (app) { const name = app.dataset.app; closeAll(); if (!androidBridge || typeof androidBridge.launchApp !== 'function') { toast('Open App needs the VEDA Android app'); return; } const ok = androidBridge.launchApp(name); toast(ok ? 'Opening ' + name : name + ' is not installed or could not be opened'); return; }
-  const c = e.target.closest('[data-c]'); if (c) { waContact = c.dataset.c; $$('#contacts .opt').forEach(o => o.setAttribute('aria-pressed', o === c)); }
   if (e.target.closest('#waDraft')) {
     const btn = e.target.closest('#waDraft'), box = $('#waMsg'); btn.disabled = true;
-    try { box.value = await ask(`Write one short WhatsApp message to ${waContact} saying I'm running about 10 minutes late. Match the current persona's tone. Output only the message.`, { source: 'voice', noHistory: true }); }
+    try { box.value = await ask(`Rewrite this as a clear, natural WhatsApp message. Keep the original meaning and match the current persona's tone. Output only the message: ${box.value}`, { source: 'voice', noHistory: true }); }
     catch (err) { toast(friendlyError(err)); } btn.disabled = false;
   }
-  if (e.target.closest('#waGo')) { copy($('#waMsg').value); }
+  if (e.target.closest('#waGo')) {
+    const message = ($('#waMsg').value || '').trim();
+    if (!message) { toast('Write a message first'); return; }
+    window.location.href = 'https://wa.me/?text=' + encodeURIComponent(message);
+  }
 });
 $$('[data-agent]').forEach(b => b.onclick = () => { go('chat'); setTimeout(() => sendChat(b.dataset.agent), 350); });
 
