@@ -39,7 +39,7 @@ const savePrefs = () => store.set('prefs', Object.fromEntries(Object.keys(DEFAUL
 let MEM = store.get('mem', []);       // [{tag,text,ts}]
 let HIST = store.get('hist', []);     // [{k,t,s,ts}]
 const convo = [];                     // chat context sent to the server
-let inFlight = false, chatRequestController = null;
+let inFlight = false, chatRequestController = null, voiceRequestController = null;
 
 
 /* ---------- Google account + Firestore sync ---------- */
@@ -238,6 +238,7 @@ document.addEventListener('visibilitychange', () => {
     else {
       // Invalidate an in-flight voice answer too; otherwise it could speak after returning from background.
       convoId++;
+      if (voiceRequestController) { voiceRequestController.abort(); voiceRequestController = null; }
       stopSpeechOutput();
     }
     // Cancel any demo scan so its delayed UI updates do not run in the background.
@@ -632,17 +633,22 @@ function startListening() {
 }
 async function handleVoice(text, id) {
   applyMood(text); setLang(detectLang(text)); setState('thinking');
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  voiceRequestController = controller;
   try {
-    const reply = await ask(text, { source: 'voice' });
+    const reply = await ask(text, { source: 'voice', signal: controller && controller.signal });
     if (id !== convoId) return;
     addHistory('voice', text, reply); setState('speaking');
     await Promise.all([typeWords(subAi, stripMd(reply), id), speak(reply)]);
   } catch (e) {
-    if (id !== convoId) return; subAi.textContent = friendlyError(e);
+    if (id !== convoId) return;
+    if (!e || e.name !== 'AbortError') subAi.textContent = friendlyError(e);
+  } finally {
+    if (voiceRequestController === controller) voiceRequestController = null;
   }
   if (id === convoId) setState('idle');
 }
-function cancelConvo() { convoId++; if (window.VEDAAndroid && window.VEDAAndroid.stopSpeechRecognition) { try { window.VEDAAndroid.stopSpeechRecognition(); } catch (e) {} } if (rec) { try { rec.abort(); } catch (e) {} rec = null; } stopSpeechOutput(); setState('idle'); }
+function cancelConvo() { convoId++; if (voiceRequestController) { voiceRequestController.abort(); voiceRequestController = null; } if (window.VEDAAndroid && window.VEDAAndroid.stopSpeechRecognition) { try { window.VEDAAndroid.stopSpeechRecognition(); } catch (e) {} } if (rec) { try { rec.abort(); } catch (e) {} rec = null; } stopSpeechOutput(); setState('idle'); }
 function onMic() { go('home'); closeAll(); S.state === 'listening' ? cancelConvo() : startListening(); }
 $('#micBtn').onclick = onMic; $('#orbWrap').onclick = onMic; $('#chatMic').onclick = onMic;
 $('#orbWrap').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onMic(); } };
