@@ -68,6 +68,8 @@ The repository now contains a working web app: a premium mobile-first UI connect
 
 **Core stability update (15 Dec 2026):** Chat API requests now have a 90-second timeout when `AbortController` is available. If the backend does not respond in time, VEDA returns a clear retryable error instead of waiting indefinitely. Android Build #85 is running for this frontend change; device-level behavior is not yet verified.
 
+**Startup health-check update (15 Dec 2026):** The `/health` warm-up request now has a 90-second timeout, checks the HTTP response status, and safely marks the engine indicator offline if the check fails. Android Build #86 is expected from this change; real-device startup behavior remains to be verified.
+
 The repository includes an Android WebView companion and JavaScript bridge for flashlight, Android Internet/Bluetooth settings panels, and media volume. Wi-Fi and Bluetooth are opened as system settings because modern Android does not permit ordinary apps to silently toggle these radios. The APK must be built and installed before these controls work; the GitHub Pages website alone cannot access them.
 
 ## 📂 Project Structure
