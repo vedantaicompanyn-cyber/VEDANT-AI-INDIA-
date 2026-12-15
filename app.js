@@ -239,8 +239,9 @@ document.addEventListener('visibilitychange', () => {
       $('#visAns').textContent = 'Vision scan paused while VEDA is in the background. Tap a question or shutter to scan again.';
       $('#demoTag').textContent = 'DEMO SCENE';
     }
-    // Invalidate any camera permission request still awaiting a response.
+    // Invalidate pending Vision work when VEDA is backgrounded.
     visionSession++;
+    if (visionRequestController) { visionRequestController.abort(); visionRequestController = null; }
     // Release camera hardware when VEDA is backgrounded.
     if (stream) {
       stream.getTracks().forEach(track => track.stop());
@@ -286,11 +287,16 @@ function draw() {
 }
 
 /* ---------- AI backend ---------- */
-async function callAPI(payload) {
+async function callAPI(payload, externalSignal) {
   // Render's free instance can take time to wake. Bound the wait so the UI
   // can recover instead of leaving the chat request pending indefinitely.
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timeout = controller ? setTimeout(() => controller.abort(), 90000) : null;
+  const abortFromVision = () => { if (controller) controller.abort(); };
+  if (externalSignal) {
+    if (externalSignal.aborted) abortFromVision();
+    else externalSignal.addEventListener('abort', abortFromVision, { once: true });
+  }
   try {
     const res = await fetch(API_BASE + '/api/chat', {
       method: 'POST',
@@ -307,6 +313,7 @@ async function callAPI(payload) {
     throw e;
   } finally {
     if (timeout !== null) clearTimeout(timeout);
+    if (externalSignal) externalSignal.removeEventListener('abort', abortFromVision);
   }
 }
 function friendlyError(e) {
@@ -418,7 +425,7 @@ async function ask(text, opt = {}) {
   const messages = [...(opt.noHistory ? [] : convo.slice(-11)), { role: 'user', content: text }];
   const payload = { messages, persona: S.persona, name: S.name, source: opt.source || 'chat', mode: opt.mode || 'chat', accent: cssAccent(), memories: MEM.slice(0, 20).map(m => m.text) };
   if (opt.image) payload.image = opt.image;
-  const reply = await callAPI(payload);
+  const reply = await callAPI(payload, opt.signal);
   if (!opt.noHistory) {
     convo.push({ role: 'user', content: text.slice(0, 2000) }, { role: 'model', content: opt.mode === 'build' ? '(Built the requested page.)' : reply.slice(0, 1500) });
     while (convo.length > 24) convo.shift();
@@ -892,7 +899,7 @@ $('#addMem').onclick = () => { if (MEM.length >= 20) return toast('Memory is ful
 $$('[data-htab]').forEach(b => b.onclick = () => { $$('[data-htab]').forEach(x => x.setAttribute('aria-selected', x === b)); $('#logsPane').hidden = b.dataset.htab !== 'logs'; $('#memPane').hidden = b.dataset.htab !== 'mem'; });
 
 /* ---------- camera vision (live with Gemini; demo scene when no camera) ---------- */
-let stream = null, visTimer, visTimers = [], liveCam = false, visionSession = 0;
+let stream = null, visTimer, visTimers = [], liveCam = false, visionSession = 0, visionRequestController = null;
 function clearVisionTimers() {
   clearTimeout(visTimer); visTimer = null;
   visTimers.forEach(timer => clearTimeout(timer)); visTimers = [];
@@ -928,22 +935,26 @@ function scanVision() {
 const VQP = { what: 'What is in this image? Answer briefly.', read: 'Read out any text visible in this image.', translate: 'Translate any text in this image into Hindi.', remind: 'In one short line, what should I remember or do based on this image?', look: 'Describe what you see in two short sentences.' };
 const VQDEMO = { what: 'A matte ceramic mug next to a ruled notebook with handwritten notes.', read: 'The sticky note says: “Call Mom 7 PM”.', translate: 'हिंदी में: “शाम 7 बजे मम्मी को फ़ोन करना है।”', remind: 'Call Mom today at 7:00 PM', look: 'A tidy desk with a mug, a notebook and a sticky note.' };
 async function askVision(key) {
+  if (visionRequestController) visionRequestController.abort();
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  visionRequestController = controller;
   const session = visionSession, el = $('#visAns');
   const isCurrentSession = () => session === visionSession && $('#vision').classList.contains('show') && !document.hidden;
   el.textContent = 'Thinking…';
   try {
     let ans;
-    if (liveCam) { const v = $('#video'); if (!v.videoWidth) throw new Error('The camera is not ready yet.'); ans = await ask(VQP[key], { source: 'voice', noHistory: true, image: grabFrame(v, v.videoWidth, v.videoHeight) }); }
+    if (liveCam) { const v = $('#video'); if (!v.videoWidth) throw new Error('The camera is not ready yet.'); ans = await ask(VQP[key], { source: 'voice', noHistory: true, image: grabFrame(v, v.videoWidth, v.videoHeight), signal: controller && controller.signal }); }
     else { await wait(500); ans = VQDEMO[key]; }
     // Ignore results from a Vision screen that was closed or replaced while AI was working.
     if (!isCurrentSession()) return;
     el.textContent = ans; speak(ans);
     if (key === 'remind') { MEM.unshift({ id: makeId(), tag: 'Note', text: ans.slice(0, 200), ts: Date.now() }); MEM = MEM.slice(0, 20); saveMem(); renderMem(); toast('Saved to Smart Memory'); }
-  } catch (e) { if (isCurrentSession()) el.textContent = friendlyError(e); }
+  } catch (e) { if (isCurrentSession() && (!e || e.name !== 'AbortError')) el.textContent = friendlyError(e); }
+  finally { if (visionRequestController === controller) visionRequestController = null; }
 }
-$$('[data-vq]').forEach(b => b.onclick = () => askVision(b.dataset.vq));
+$('[data-vq]').forEach(b => b.onclick = () => askVision(b.dataset.vq));
 $('#shutter').onclick = () => liveCam ? askVision('look') : scanVision();
-function closeOverlay(id) { const ov = $('#' + id); ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true'); if (id === 'vision') { visionSession++; clearVisionTimers(); $('#ret').classList.remove('scanning'); if (stream) { stream.getTracks().forEach(tr => tr.stop()); stream = null; liveCam = false; } } }
+function closeOverlay(id) { const ov = $('#' + id); ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true'); if (id === 'vision') { visionSession++; if (visionRequestController) { visionRequestController.abort(); visionRequestController = null; } clearVisionTimers(); $('#ret').classList.remove('scanning'); if (stream) { stream.getTracks().forEach(tr => tr.stop()); stream = null; liveCam = false; } } }
 $$('[data-close]').forEach(b => b.onclick = () => closeOverlay(b.dataset.close));
 $('#visionBtn').onclick = openVision;
 
