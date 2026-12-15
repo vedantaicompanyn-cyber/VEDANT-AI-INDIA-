@@ -269,6 +269,12 @@ public class MainActivity extends Activity {
                 try { results = FileChooserParams.parseResult(resultCode, data); }
                 catch (Exception ignored) { results = null; }
             }
+            // Do not return a selected file if the WebView left VEDA while the picker was open.
+            Uri currentPageUri = webView == null || webView.getUrl() == null
+                    ? null : Uri.parse(webView.getUrl());
+            if (!isTrustedAppOrigin(currentPageUri) || isFinishing() || isDestroyed()) {
+                results = null;
+            }
             completePendingFileChooser(results);
         }
     }
