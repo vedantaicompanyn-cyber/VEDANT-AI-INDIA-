@@ -208,7 +208,7 @@ function setState(s) {
   S.state = s; orb.classList.remove('idle', 'listening', 'thinking', 'speaking'); orb.classList.add(s);
   $('#stateTxt').textContent = LABEL[s](); $('#micBtn').classList.toggle('live', s === 'listening');
   $('#micBtn').setAttribute('aria-label', s === 'listening' ? 'Stop listening' : 'Activate voice');
-  // Drive the existing Dynamic Island from the real assistant state.
+  // Drive the existing Dynamic Island from real assistant state; CSS adds a subtle pulse.
   if (typeof island !== 'undefined' && !taskActive) {
     island.classList.remove('stopped', 'done');
     if (s === 'idle') {
