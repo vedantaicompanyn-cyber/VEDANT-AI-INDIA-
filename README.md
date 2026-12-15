@@ -74,7 +74,9 @@ The repository now contains a working web app: a premium mobile-first UI connect
 
 **Network status stability update (15 Dec 2026):** VEDA now marks the cloud engine offline when the browser/WebView reports a lost network connection, avoids starting the health check when already offline, and retries the health check when connectivity returns. Android Build #88 completed successfully; actual reconnect behavior still needs device verification.
 
-**Background clock stability update (15 Dec 2026):** The Home clock now stops its 30-second refresh interval while the app is hidden and refreshes immediately when the app becomes visible again. This reduces unnecessary background timer work. Android Build #89 is expected; device-level timer behavior remains to be verified.
+**Background clock stability update (15 Dec 2026):** The Home clock now stops its 30-second refresh interval while the app is hidden and refreshes immediately when the app becomes visible again. This reduces unnecessary background timer work. Android Build #89 completed successfully; device-level timer behavior remains to be verified.
+
+**Camera background safety update (15 Dec 2026):** If VEDA is sent to the background while Camera Vision is active, it now stops the camera media tracks, releases the video stream, and displays a message that the camera was paused. Reopen Camera Vision to start the camera again. Android Build #90 is expected; real-device camera release behavior remains to be verified.
 
 The repository includes an Android WebView companion and JavaScript bridge for flashlight, Android Internet/Bluetooth settings panels, and media volume. Wi-Fi and Bluetooth are opened as system settings because modern Android does not permit ordinary apps to silently toggle these radios. The APK must be built and installed before these controls work; the GitHub Pages website alone cannot access them.
 
