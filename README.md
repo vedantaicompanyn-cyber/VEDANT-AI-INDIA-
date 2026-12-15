@@ -178,3 +178,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 ### Phone Automation — YouTube launch fallback
 - The native app launcher now tries YouTube's installed launcher activity first, then opens the YouTube website in an available browser if the app is unavailable or cannot be launched.
 - Android debug build is triggered by this native change. Verify on a device; this code change does not prove that YouTube opens on every device.
+
+
+### Phone Automation — App launcher reliability
+- Android now resolves installed-app launch intents on the UI thread for Maps, Chrome, WhatsApp, Spotify, Gmail, Photos, Phone, Messages and Play Store. Missing or blocked apps show a clear toast instead of failing silently.
+- Camera and Settings launch failures also show feedback. YouTube retains its direct-launch and browser fallback.
+- Android debug APK build is triggered by this native change. Actual app-opening behavior still needs verification on a device.
