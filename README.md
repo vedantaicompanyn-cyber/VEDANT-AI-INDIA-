@@ -294,3 +294,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - Repeated flashlight toggles while the camera permission prompt is open now update the pending desired state without launching duplicate permission requests. The latest requested ON/OFF state is applied after permission is resolved.
 - The permission callback clears its pending flag and ignores results if the Activity or WebView is no longer active. A denied permission or unavailable flash reports a failed result instead of applying a stale toggle.
 - Android Build #121 is triggered by this native change. Permission-prompt and flashlight behavior still require real-device verification.
+
+## Android Voice — Text-to-Speech lifecycle guard
+
+- Native TextToSpeech initialization callbacks now exit if the Activity is finishing/destroyed or the TTS engine has already been released.
+- Native speech start/stop bridge work checks Activity lifecycle before queuing or touching TTS state. The shared speech helper also refuses to speak after teardown.
+- Android Build #122 is triggered by this native change. Voice playback and teardown still require real-device verification.
