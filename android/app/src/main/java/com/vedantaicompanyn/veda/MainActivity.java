@@ -132,6 +132,14 @@ public class MainActivity extends Activity {
                         request.deny();
                         return;
                     }
+                    Uri permissionOrigin = request.getOrigin();
+                    boolean trustedOrigin = permissionOrigin != null
+                            && "https".equalsIgnoreCase(permissionOrigin.getScheme())
+                            && APP_HOST.equalsIgnoreCase(permissionOrigin.getHost());
+                    if (!trustedOrigin) {
+                        request.deny();
+                        return;
+                    }
                     if (webMediaPermissionRequestPending) {
                         request.deny();
                         return;
