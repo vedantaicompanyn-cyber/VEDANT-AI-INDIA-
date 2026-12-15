@@ -147,3 +147,8 @@ The free Render instance may sleep when idle, so its first request can take long
 ## 📱 Android companion build
 
 The native Android project is in `android/`. It loads the published VEDA web app and exposes a restricted JavaScript bridge for the flashlight, Android Internet/Bluetooth settings panels, and media volume. **Latest recorded build: #87 — GitHub Actions completed successfully on 15 Dec 2026; the `VEDA-Android-debug` artifact was uploaded.** A successful CI build confirms compilation and artifact upload, not real-device behavior. Runtime verification of voice playback, app launching, camera, flashlight, volume and system panels remains a separate step. This is a debug APK for testing, not a signed production release. The user must grant camera/microphone permissions when prompted. Wi-Fi and Bluetooth open Android system settings; the app does not silently switch those radios.
+
+### Core Stability — Build #91
+- Added a 60-second timeout and cancellation for pending Gemini Cloud TTS requests.
+- Pending speech output is cancelled when VEDA goes into the background, when a new voice input starts, or when the conversation is cancelled; intentional cancellation does not show a TTS error toast.
+- Android debug APK build status: queued/in progress after this commit. Real-device speech playback still requires verification.
