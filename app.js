@@ -307,7 +307,9 @@ async function callAPI(payload, externalSignal) {
       body: JSON.stringify(payload),
       ...(controller ? { signal: controller.signal } : {})
     });
+    if (session !== speechOutputSession) return;
     const data = await res.json().catch(() => ({}));
+    if (session !== speechOutputSession) return;
     if (!res.ok) throw new Error(data.error || ('Server error ' + res.status));
     if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('The AI server returned an empty reply.');
     return data.reply.trim();
@@ -469,8 +471,9 @@ window.addEventListener('online', () => {
 
 /* ---------- speech ---------- */
 const voices = () => ('speechSynthesis' in window ? speechSynthesis.getVoices() : []);
-let activeGeminiAudio = null, speechRequestController = null;
+let activeGeminiAudio = null, activeGeminiAudioUrl = null, speechRequestController = null, speechOutputSession = 0;
 function stopSpeechOutput() {
+  speechOutputSession++;
   if (speechRequestController) { try { speechRequestController.abort(); } catch (e) {} speechRequestController = null; }
   // Stop device TTS too, so a new reply or cancellation cannot overlap old speech.
   if (window.VEDAAndroid && typeof window.VEDAAndroid.stopSpeaking === 'function') {
@@ -480,6 +483,7 @@ function stopSpeechOutput() {
     try { activeGeminiAudio.pause(); activeGeminiAudio.currentTime = 0; } catch (e) {}
     activeGeminiAudio = null;
   }
+  if (activeGeminiAudioUrl) { try { URL.revokeObjectURL(activeGeminiAudioUrl); } catch (e) {} activeGeminiAudioUrl = null; }
   if (window.speechSynthesis) window.speechSynthesis.cancel();
 }
 async function speak(text, force) {
@@ -487,6 +491,8 @@ async function speak(text, force) {
   const clean = stripMd(text), L = detectLang(clean);
   const language = L === 'HI' ? 'hi-IN' : L === 'BN' ? 'bn-IN' : 'en-IN';
   stopSpeechOutput();
+  const session = speechOutputSession;
+  let audioUrl = null;
   try {
     const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
     speechRequestController = controller;
@@ -524,18 +530,21 @@ async function speak(text, force) {
     } else {
       blob = new Blob([bytes], { type: data.mimeType || 'audio/wav' });
     }
-    const audioUrl = URL.createObjectURL(blob), audio = new Audio(audioUrl);
-    activeGeminiAudio = audio;
+    audioUrl = URL.createObjectURL(blob);
+    const audio = new Audio(audioUrl);
+    activeGeminiAudio = audio; activeGeminiAudioUrl = audioUrl;
     audio.playbackRate = Math.max(.75, Math.min(1.5, S.speed));
     audio.volume = S.whisper ? .25 : 1;
     await new Promise((resolve, reject) => {
-      const finish = () => { URL.revokeObjectURL(audioUrl); if (activeGeminiAudio === audio) activeGeminiAudio = null; resolve(); };
+      const finish = () => { if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; } if (activeGeminiAudio === audio) { activeGeminiAudio = null; activeGeminiAudioUrl = null; } resolve(); };
       audio.onended = finish;
       audio.onerror = () => { URL.revokeObjectURL(audioUrl); if (activeGeminiAudio === audio) activeGeminiAudio = null; reject(new Error('Audio playback failed')); };
       audio.play().catch(reject);
     });
     return;
   } catch (e) {
+    if (audioUrl) { try { URL.revokeObjectURL(audioUrl); } catch (x) {} audioUrl = null; }
+    if (session !== speechOutputSession) return;
     if (activeGeminiAudio) { try { activeGeminiAudio.pause(); } catch (x) {} activeGeminiAudio = null; }
     if (e && e.name === 'AbortError') return;
     // Keep voice replies audible on Android when cloud TTS is temporarily unavailable.
