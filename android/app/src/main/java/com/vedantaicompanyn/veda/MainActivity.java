@@ -94,15 +94,14 @@ public class MainActivity extends Activity {
         });
         webView.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
-                if (pendingFileChooser != null) pendingFileChooser.onReceiveValue(null);
+                completePendingFileChooser(null);
                 pendingFileChooser = filePathCallback;
                 try {
                     Intent intent = fileChooserParams.createIntent();
                     startActivityForResult(intent, 43);
                     return true;
                 } catch (Exception e) {
-                    pendingFileChooser = null;
-                    filePathCallback.onReceiveValue(null);
+                    completePendingFileChooser(null);
                     runOnUiThread(() -> Toast.makeText(MainActivity.this, "File picker unavailable", Toast.LENGTH_SHORT).show());
                     return false;
                 }
@@ -203,11 +202,21 @@ public class MainActivity extends Activity {
             }
             return;
         }
-        if (requestCode == 43 && pendingFileChooser != null) {
-            Uri[] results = (resultCode == RESULT_OK && data != null)
-                    ? FileChooserParams.parseResult(resultCode, data) : null;
-            pendingFileChooser.onReceiveValue(results);
-            pendingFileChooser = null;
+        if (requestCode == 43) {
+            Uri[] results = null;
+            if (resultCode == RESULT_OK && data != null) {
+                try { results = FileChooserParams.parseResult(resultCode, data); }
+                catch (Exception ignored) { results = null; }
+            }
+            completePendingFileChooser(results);
+        }
+    }
+
+    private void completePendingFileChooser(Uri[] results) {
+        ValueCallback<Uri[]> callback = pendingFileChooser;
+        pendingFileChooser = null;
+        if (callback != null) {
+            try { callback.onReceiveValue(results); } catch (Exception ignored) { }
         }
     }
 
@@ -593,10 +602,7 @@ public class MainActivity extends Activity {
             try { pendingWebPermission.deny(); } catch (Exception ignored) { }
             pendingWebPermission = null;
         }
-        if (pendingFileChooser != null) {
-            try { pendingFileChooser.onReceiveValue(null); } catch (Exception ignored) { }
-            pendingFileChooser = null;
-        }
+        completePendingFileChooser(null);
         if (speechRecognizer != null) {
             try { speechRecognizer.cancel(); } catch (Exception ignored) { }
             speechRecognizer.destroy();
