@@ -87,6 +87,12 @@ public class MainActivity extends Activity {
         WebSettings webSettings = webView.getSettings();
         webSettings.setJavaScriptEnabled(true);
         webSettings.setDomStorageEnabled(true);
+        // The app is served over HTTPS; local-file access is not needed.
+        // User-selected files continue through the explicit system file picker.
+        webSettings.setAllowFileAccess(false);
+        webSettings.setAllowContentAccess(false);
+        webSettings.setAllowFileAccessFromFileURLs(false);
+        webSettings.setAllowUniversalAccessFromFileURLs(false);
         webSettings.setMediaPlaybackRequiresUserGesture(false);
         // VEDA's UI and logic are hosted on GitHub Pages, not bundled in the APK.
         // Bypass stale WebView cache so newly deployed app.js / veda-v2.js load on launch.
