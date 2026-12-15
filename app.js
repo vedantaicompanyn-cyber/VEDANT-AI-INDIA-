@@ -233,7 +233,11 @@ document.addEventListener('visibilitychange', () => {
     // Stop an active microphone session as well as speech output when VEDA is backgrounded.
     // This prevents native/browser recognition from continuing or submitting a late result.
     if (S.state === 'listening') cancelConvo();
-    else stopSpeechOutput();
+    else {
+      // Invalidate an in-flight voice answer too; otherwise it could speak after returning from background.
+      convoId++;
+      stopSpeechOutput();
+    }
     // Cancel any demo scan so its delayed UI updates do not run in the background.
     clearVisionTimers();
     const visionOverlay = $('#vision');
