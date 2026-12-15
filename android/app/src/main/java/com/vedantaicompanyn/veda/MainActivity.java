@@ -56,6 +56,7 @@ public class MainActivity extends Activity {
     private String pendingSpeech, pendingLanguage;
     private float pendingPitch = 1f, pendingRate = 1f, pendingVolume = 1f;
     private Boolean pendingTorchState = null;
+    private boolean torchPermissionRequestPending = false;
     private boolean bluetoothPermissionRequestPending = false;
     private final Runnable phoneControlSync = () -> {
         if (webView != null && !isFinishing() && !isDestroyed()) {
@@ -236,15 +237,18 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(requestCode, permissions, results);
         if (requestCode == 42) {
-            if (pendingTorchState != null && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
-                boolean desired = pendingTorchState;
-                pendingTorchState = null;
-                boolean ok = androidBridge != null && androidBridge.applyTorch(desired);
-                if (webView != null) webView.post(() -> webView.evaluateJavascript("window.VEDATorchResult && window.VEDATorchResult(" + desired + "," + ok + ")", null));
-            } else {
-                pendingTorchState = null;
-                if (webView != null) webView.post(() -> webView.evaluateJavascript("window.VEDATorchResult && window.VEDATorchResult(false,false)", null));
-            }
+            torchPermissionRequestPending = false;
+            Boolean desiredState = pendingTorchState;
+            pendingTorchState = null;
+            if (desiredState == null || isFinishing() || isDestroyed() || webView == null) return;
+            boolean desired = desiredState;
+            boolean granted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+            boolean ok = granted && androidBridge != null && androidBridge.applyTorch(desired);
+            webView.post(() -> {
+                if (webView != null && !isFinishing() && !isDestroyed()) {
+                    webView.evaluateJavascript("window.VEDATorchResult && window.VEDATorchResult(" + desired + "," + ok + ")", null);
+                }
+            });
             return;
         }
         if (requestCode == 45) {
@@ -460,7 +464,10 @@ public class MainActivity extends Activity {
             runOnUiThread(() -> {
                 if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
                     pendingTorchState = enabled;
-                    requestPermissions(new String[]{Manifest.permission.CAMERA}, 42);
+                    if (!torchPermissionRequestPending) {
+                        torchPermissionRequestPending = true;
+                        requestPermissions(new String[]{Manifest.permission.CAMERA}, 42);
+                    }
                     return;
                 }
                 boolean ok = applyTorch(enabled);
@@ -612,6 +619,7 @@ public class MainActivity extends Activity {
         pendingRecognitionSessionId = speechSessionId;
         pendingSpeech = null;
         pendingTorchState = null;
+        torchPermissionRequestPending = false;
         bluetoothPermissionRequestPending = false;
         if (pendingWebPermission != null) {
             try { pendingWebPermission.deny(); } catch (Exception ignored) { }
