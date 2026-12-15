@@ -306,3 +306,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - Repeated native voice-start requests while the microphone permission prompt is open now share one permission request. The newest recognition session/language remains the one eligible to start after permission is granted.
 - The permission callback clears the pending flag before checking the active recognition session, so a cancelled or superseded session cannot start listening. Activity teardown also clears the pending flag.
 - Android Build #123 is triggered by this native change. Microphone permission and voice recognition still require real-device verification.
+
+## Android Voice — Recognition lifecycle entry guard
+
+- Queued JavaScript bridge start/stop requests now exit if the Activity is finishing or destroyed, preventing delayed UI-thread work from touching a torn-down screen.
+- Native recognition also verifies that its session is still current and the Activity is active before using the SpeechRecognizer.
+- Android Build #124 validates compilation; microphone behavior still needs real-device testing.
