@@ -261,3 +261,10 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - Google Sign-In cancellation or a missing activity result now exits without attempting to parse a null result.
 - Firebase completion callbacks check that the Activity is still active before showing feedback or calling the WebView bridge. A destroyed WebView is no longer accessed by a late sign-in callback.
 - Android Build #116 is triggered by this native change. CI compilation does not replace real-device sign-in testing.
+
+
+## Android File Picker — Single-completion cleanup
+
+- File-picker callbacks now pass through one cleanup helper that clears the pending callback before completing it, preventing duplicate completion and stale references.
+- Replacing a picker request, picker launch failure, cancellation/result parsing failure, and Activity destruction all complete the pending callback safely with either the selected files or a null cancellation result.
+- Android Build #117 is triggered by this native change. File selection and cancellation still need real-device verification.
