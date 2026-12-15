@@ -162,3 +162,8 @@ The native Android project is in `android/`. It loads the published VEDA web app
 ### Core Stability — Build #93
 - Camera Vision now validates the permission-request session after the camera prompt resolves. If the overlay was closed or VEDA moved to the background while permission was pending, any late camera stream is immediately stopped instead of being attached to a hidden screen.
 - Closing Vision or backgrounding the app invalidates pending camera requests. Android debug APK build status: triggered by the app.js commit; real-device permission-race behavior remains to be verified.
+
+
+### Core Stability — Build #94
+- Camera Vision now tracks both the main demo scan timer and its staggered detection-highlight timers. Closing Vision or backgrounding VEDA cancels every pending scan effect, preventing stale highlights from appearing after the scan has been stopped.
+- Android debug APK build is triggered by the `app.js` commit. Real-device behavior remains to be verified.
