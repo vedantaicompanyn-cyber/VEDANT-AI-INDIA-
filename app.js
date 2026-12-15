@@ -39,7 +39,7 @@ const savePrefs = () => store.set('prefs', Object.fromEntries(Object.keys(DEFAUL
 let MEM = store.get('mem', []);       // [{tag,text,ts}]
 let HIST = store.get('hist', []);     // [{k,t,s,ts}]
 const convo = [];                     // chat context sent to the server
-let inFlight = false;
+let inFlight = false, chatRequestController = null;
 
 
 /* ---------- Google account + Firestore sync ---------- */
@@ -230,6 +230,8 @@ document.addEventListener('visibilitychange', () => {
     if (frameId !== null) cancelAnimationFrame(frameId);
     frameId = null;
     stopClock();
+    // Cancel an in-flight standard chat request when VEDA is backgrounded.
+    if (chatRequestController) { chatRequestController.abort(); chatRequestController = null; }
     // Stop an active microphone session as well as speech output when VEDA is backgrounded.
     // This prevents native/browser recognition from continuing or submitting a late result.
     if (S.state === 'listening') cancelConvo();
@@ -739,20 +741,26 @@ async function sendChat(text, opt = {}) {
   if (!opt.retry) addMsg('user', text);
   applyMood(text); setLang(detectLang(text));
   inFlight = true; $('#sendBtn').disabled = true;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  chatRequestController = controller;
   const ty = document.createElement('div'); ty.className = 'msg ai'; ty.innerHTML = '<div class="bubble glass typing"><i></i><i></i><i></i></div>';
   msgs.appendChild(ty); msgs.scrollTop = msgs.scrollHeight;
   try {
     const build = isBuild(text);
     if (build && S.engine === 'cloud' && typeof isMultiTask === 'function' && isMultiTask(text)) { ty.remove(); await runMultiAgent(text); return; }
-    const reply = await ask(text, { mode: build ? 'build' : 'chat' });
+    const reply = await ask(text, { mode: build ? 'build' : 'chat', signal: controller && controller.signal });
     ty.remove();
     const html = build ? extractHtml(reply) : '';
     if (html) { addMsg('ai', reply.replace(/```[\s\S]*?(```|$)/g, '').trim() || 'Here is your build. Preview it below, or download the code.'); addBuilder(html, text); }
     else addMsg('ai', reply);
     addHistory('chat', text, html ? 'Built a page: ' + text : reply);
   } catch (e) {
-    ty.remove(); addMsg('ai', 'Connection issue: ' + friendlyError(e), { error: true, retry: text });
-  } finally { inFlight = false; $('#sendBtn').disabled = !chatIn.value.trim(); }
+    ty.remove();
+    if (!e || e.name !== 'AbortError') addMsg('ai', 'Connection issue: ' + friendlyError(e), { error: true, retry: text });
+  } finally {
+    if (chatRequestController === controller) chatRequestController = null;
+    inFlight = false; $('#sendBtn').disabled = !chatIn.value.trim();
+  }
 }
 
 function addBuilder(html, prompt) {
