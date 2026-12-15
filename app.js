@@ -307,9 +307,7 @@ async function callAPI(payload, externalSignal) {
       body: JSON.stringify(payload),
       ...(controller ? { signal: controller.signal } : {})
     });
-    if (session !== speechOutputSession) return;
     const data = await res.json().catch(() => ({}));
-    if (session !== speechOutputSession) return;
     if (!res.ok) throw new Error(data.error || ('Server error ' + res.status));
     if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('The AI server returned an empty reply.');
     return data.reply.trim();
