@@ -48,6 +48,10 @@ input,textarea{font:inherit;color:inherit}
 .itext b{font-weight:600;letter-spacing:.04em}
 .ibar{height:2px;border-radius:2px;background:rgba(255,255,255,.1);margin-top:6px;overflow:hidden}
 .ibar i{display:block;height:100%;width:0;background:var(--accent);box-shadow:0 0 8px var(--accent)}
+.island.activity .idot{background:var(--accent);box-shadow:0 0 12px var(--accent)}
+.island.activity .ibar i{animation:activityPulse 1.25s ease-in-out infinite alternate}
+@keyframes activityPulse{from{opacity:.55;filter:brightness(.85)}to{opacity:1;filter:brightness(1.5)}}
+@media(prefers-reduced-motion:reduce){.island.activity .ibar i{animation:none}}
 .ictl{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--glass-2)}
 .ictl .lucide{width:14px;height:14px}
 .isteps{display:grid;grid-template-rows:0fr;transition:grid-template-rows .5s var(--spring)}
