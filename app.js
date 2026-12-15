@@ -916,14 +916,18 @@ function scanVision() {
 const VQP = { what: 'What is in this image? Answer briefly.', read: 'Read out any text visible in this image.', translate: 'Translate any text in this image into Hindi.', remind: 'In one short line, what should I remember or do based on this image?', look: 'Describe what you see in two short sentences.' };
 const VQDEMO = { what: 'A matte ceramic mug next to a ruled notebook with handwritten notes.', read: 'The sticky note says: “Call Mom 7 PM”.', translate: 'हिंदी में: “शाम 7 बजे मम्मी को फ़ोन करना है।”', remind: 'Call Mom today at 7:00 PM', look: 'A tidy desk with a mug, a notebook and a sticky note.' };
 async function askVision(key) {
-  const el = $('#visAns'); el.textContent = 'Thinking…';
+  const session = visionSession, el = $('#visAns');
+  const isCurrentSession = () => session === visionSession && $('#vision').classList.contains('show') && !document.hidden;
+  el.textContent = 'Thinking…';
   try {
     let ans;
     if (liveCam) { const v = $('#video'); if (!v.videoWidth) throw new Error('The camera is not ready yet.'); ans = await ask(VQP[key], { source: 'voice', noHistory: true, image: grabFrame(v, v.videoWidth, v.videoHeight) }); }
     else { await wait(500); ans = VQDEMO[key]; }
+    // Ignore results from a Vision screen that was closed or replaced while AI was working.
+    if (!isCurrentSession()) return;
     el.textContent = ans; speak(ans);
     if (key === 'remind') { MEM.unshift({ id: makeId(), tag: 'Note', text: ans.slice(0, 200), ts: Date.now() }); MEM = MEM.slice(0, 20); saveMem(); renderMem(); toast('Saved to Smart Memory'); }
-  } catch (e) { el.textContent = friendlyError(e); }
+  } catch (e) { if (isCurrentSession()) el.textContent = friendlyError(e); }
 }
 $$('[data-vq]').forEach(b => b.onclick = () => askVision(b.dataset.vq));
 $('#shutter').onclick = () => liveCam ? askVision('look') : scanVision();
