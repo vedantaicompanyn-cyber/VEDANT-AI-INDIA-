@@ -220,3 +220,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - Cloud audio playback now settles its pending playback promise when the active audio is paused by a newer speech session or cancellation.
 - Audio event handlers are detached and the temporary object URL is revoked through one idempotent cleanup path, preventing stale playback handlers and retained audio URLs.
 - Runtime voice behavior still requires testing on an Android device.
+
+## Screen Read — Request cancellation
+
+- Screen Read requests now carry an abort signal and a session guard. Closing the Screen Read overlay or backgrounding VEDA cancels pending analysis and prevents late responses from replacing the current screen.
+- Uploaded screenshot processing checks that the same Screen Read session is still active before updating the preview or starting analysis.
+- Closing or backgrounding Screen Read also stops speech output associated with that screen. Android build success does not replace on-device verification.
