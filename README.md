@@ -209,3 +209,8 @@ The native Android project is in `android/`. It loads the published VEDA web app
 ### Voice Output — Cancelled response session guard
 - Cloud TTS now uses a speech-output session ID. If speech is stopped or replaced while the request or response parsing is pending, the old response is ignored and cannot start playback or trigger a native fallback.
 - Active audio object URLs are revoked when playback is stopped, completed, or fails. Android build and real-device playback/cancellation behavior still require verification.
+
+
+### Core Stability — Chat API response guard hotfix
+- Removed an accidentally misplaced speech-output session check from the shared chat API function. Chat requests now parse and validate their own response normally; speech session checks remain scoped to the TTS playback flow.
+- Android debug build is triggered by this frontend fix. Chat and voice flows still require runtime testing on the device.
