@@ -57,6 +57,12 @@ public class MainActivity extends Activity {
     private float pendingPitch = 1f, pendingRate = 1f, pendingVolume = 1f;
     private Boolean pendingTorchState = null;
     private boolean bluetoothPermissionRequestPending = false;
+    private final Runnable phoneControlSync = () -> {
+        if (webView != null && !isFinishing() && !isDestroyed()) {
+            webView.evaluateJavascript(
+                    "window.VEDASyncPhoneControls && window.VEDASyncPhoneControls()", null);
+        }
+    };
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -173,14 +179,11 @@ public class MainActivity extends Activity {
         super.onResume();
         // Android 10+ returns from the Internet panel asynchronously. Refresh more
         // than once so the WebView reflects the actual Wi-Fi state after the panel closes.
-        if (webView != null) {
-            Runnable sync = () -> {
-                if (webView != null) webView.evaluateJavascript(
-                        "window.VEDASyncPhoneControls && window.VEDASyncPhoneControls()", null);
-            };
-            webView.postDelayed(sync, 500);
-            webView.postDelayed(sync, 1200);
-            webView.postDelayed(sync, 2200);
+        if (webView != null && !isFinishing() && !isDestroyed()) {
+            webView.removeCallbacks(phoneControlSync);
+            webView.postDelayed(phoneControlSync, 500);
+            webView.postDelayed(phoneControlSync, 1200);
+            webView.postDelayed(phoneControlSync, 2200);
         }
     }
 
@@ -613,6 +616,7 @@ public class MainActivity extends Activity {
             pendingWebPermission = null;
         }
         completePendingFileChooser(null);
+        if (webView != null) webView.removeCallbacks(phoneControlSync);
         if (speechRecognizer != null) {
             try { speechRecognizer.cancel(); } catch (Exception ignored) { }
             speechRecognizer.destroy();
