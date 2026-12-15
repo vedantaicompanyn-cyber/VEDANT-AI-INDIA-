@@ -536,10 +536,18 @@ async function speak(text, force) {
     audio.playbackRate = Math.max(.75, Math.min(1.5, S.speed));
     audio.volume = S.whisper ? .25 : 1;
     await new Promise((resolve, reject) => {
-      const finish = () => { if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; } if (activeGeminiAudio === audio) { activeGeminiAudio = null; activeGeminiAudioUrl = null; } resolve(); };
+      let settled = false;
+      const cleanup = () => {
+        audio.onended = audio.onpause = audio.onerror = null;
+        if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
+        if (activeGeminiAudio === audio) { activeGeminiAudio = null; activeGeminiAudioUrl = null; }
+      };
+      const finish = () => { if (settled) return; settled = true; cleanup(); resolve(); };
+      const fail = () => { if (settled) return; settled = true; cleanup(); reject(new Error('Audio playback failed')); };
       audio.onended = finish;
-      audio.onerror = () => { if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; } if (activeGeminiAudio === audio) { activeGeminiAudio = null; activeGeminiAudioUrl = null; } reject(new Error('Audio playback failed')); };
-      audio.play().catch(reject);
+      audio.onpause = () => { if (session !== speechOutputSession) finish(); };
+      audio.onerror = fail;
+      audio.play().catch(fail);
     });
     return;
   } catch (e) {
