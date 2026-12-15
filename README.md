@@ -342,3 +342,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - Android WebView now uses `MIXED_CONTENT_NEVER_ALLOW`, preventing insecure HTTP subresources from loading inside VEDA's HTTPS page.
 - HTTPS app content remains supported; any legacy HTTP-only embedded resource will be blocked and should be migrated to HTTPS rather than weakening this policy.
 - Android Build #129 validates compilation. Verify all app screens and integrations on a real device after installing the build.
+
+## Android Security — WebView Safe Browsing
+
+- Android WebView now enables Chromium Safe Browsing on Android 8.0 (API 26) and newer, while retaining compatibility with the app's minimum Android version.
+- This adds protection against known unsafe web content; it does not replace HTTPS-only app hosting, origin checks, or user caution.
+- Android Build #130 validates compilation. Safe Browsing behavior and all app flows still need real-device verification.
