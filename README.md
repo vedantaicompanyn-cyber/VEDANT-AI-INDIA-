@@ -35,7 +35,7 @@ The repository now contains a working web app: a premium mobile-first UI connect
 | **v2.0** Focus & battery: calmer visuals, silent replies and live battery level (where the browser allows) | ✅ Real |
 | **v2.0** Ghost Pointer: AI cursor demo inside VEDA that asks before the final action | 🧪 In-app demo (other apps need the Android accessibility service) |
 | **v2.0** 2×2 home widget preview and PWA install button | 🧪 Preview (real widgets need the Android app) |
-| Wi-Fi and Bluetooth settings, flashlight and media-volume bridge in the Android companion | 🧪 Native Android build added; APK build/test pending |
+| Wi-Fi and Bluetooth settings, flashlight and media-volume bridge in the Android companion | 🧪 Native Android bridge included; Build #84 APK compiled successfully; device-level behavior still needs runtime verification |
 | WhatsApp/Instagram agents, floating task pill | 🧪 Preview (native app needed) |
 | Voice biometric lock, always-on wake-word, flip-to-mute, offline engine | 🧪 Preview (native app needed) |
 
@@ -134,4 +134,4 @@ The free Render instance may sleep when idle, so its first request can take long
 
 ## 📱 Android companion build
 
-The native Android project is in `android/`. It loads the published VEDA web app and exposes a restricted JavaScript bridge for the flashlight, Android Internet/Bluetooth settings panels, and media volume. Open **Actions → Build VEDA Android APK** (or run the workflow manually) and download the `VEDA-Android-debug` artifact after a successful build. This is a debug APK for testing, not a signed production release. The user must grant camera/microphone permissions when prompted. Wi-Fi and Bluetooth open Android system settings; the app does not silently switch those radios.
+The native Android project is in `android/`. It loads the published VEDA web app and exposes a restricted JavaScript bridge for the flashlight, Android Internet/Bluetooth settings panels, and media volume. **Latest recorded build: #84 — GitHub Actions completed successfully on 15 Dec 2026; the `VEDA-Android-debug` artifact was uploaded (about 3.56 MB).** A successful CI build confirms compilation and artifact upload, not real-device behavior. Runtime verification of voice playback, app launching, camera, flashlight, volume and system panels remains a separate step. This is a debug APK for testing, not a signed production release. The user must grant camera/microphone permissions when prompted. Wi-Fi and Bluetooth open Android system settings; the app does not silently switch those radios.
