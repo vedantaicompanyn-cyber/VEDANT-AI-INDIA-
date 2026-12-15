@@ -459,6 +459,10 @@ const voices = () => ('speechSynthesis' in window ? speechSynthesis.getVoices() 
 let activeGeminiAudio = null, speechRequestController = null;
 function stopSpeechOutput() {
   if (speechRequestController) { try { speechRequestController.abort(); } catch (e) {} speechRequestController = null; }
+  // Stop device TTS too, so a new reply or cancellation cannot overlap old speech.
+  if (window.VEDAAndroid && typeof window.VEDAAndroid.stopSpeaking === 'function') {
+    try { window.VEDAAndroid.stopSpeaking(); } catch (e) {}
+  }
   if (activeGeminiAudio) {
     try { activeGeminiAudio.pause(); activeGeminiAudio.currentTime = 0; } catch (e) {}
     activeGeminiAudio = null;
@@ -521,8 +525,16 @@ async function speak(text, force) {
   } catch (e) {
     if (activeGeminiAudio) { try { activeGeminiAudio.pause(); } catch (x) {} activeGeminiAudio = null; }
     if (e && e.name === 'AbortError') return;
-    // Cloud voice is the selected output engine. Never silently fall back to
-    // Android/browser TTS, which ignores the Gemini male/female voice choice.
+    // Keep voice replies audible on Android when cloud TTS is temporarily unavailable.
+    // The native engine respects the selected language, pitch, speed and whisper volume.
+    if (window.VEDAAndroid && typeof window.VEDAAndroid.speakText === 'function') {
+      try {
+        if (window.VEDAAndroid.speakText(clean, language, S.pitch, S.speed, S.whisper ? .25 : 1)) {
+          toast('Cloud voice unavailable · using device voice');
+          return;
+        }
+      } catch (nativeError) {}
+    }
     toast('Gemini Cloud TTS unavailable · check server/model');
     return;
   }
