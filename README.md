@@ -268,3 +268,10 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - File-picker callbacks now pass through one cleanup helper that clears the pending callback before completing it, preventing duplicate completion and stale references.
 - Replacing a picker request, picker launch failure, cancellation/result parsing failure, and Activity destruction all complete the pending callback safely with either the selected files or a null cancellation result.
 - Android Build #117 is triggered by this native change. File selection and cancellation still need real-device verification.
+
+
+## Android Navigation — Safe external-link handling
+
+- Links outside VEDA now open only supported `https`, `http`, `tel`, and `mailto` schemes through Android. Unsupported schemes are blocked instead of being handed to an arbitrary external intent handler.
+- If no installed app can handle a supported link, VEDA shows a clear message rather than allowing an uncaught launch exception to interrupt the app.
+- Android Build #118 is triggered by this native change. External-link behavior still needs real-device verification.
