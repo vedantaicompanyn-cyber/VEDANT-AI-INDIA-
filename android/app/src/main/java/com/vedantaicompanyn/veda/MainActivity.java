@@ -301,6 +301,7 @@ public class MainActivity extends Activity {
     }
 
     private void startNativeRecognition(String language, long session) {
+        if (session != speechSessionId || isFinishing() || isDestroyed()) return;
         if (speechRecognizer == null) {
             notifyWebSpeechError("unavailable", session);
             return;
@@ -420,6 +421,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void startSpeechRecognition(String language) {
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 final long session = ++speechSessionId;
                 pendingRecognitionSessionId = session;
                 pendingRecognitionLanguage = language;
@@ -436,6 +438,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void stopSpeechRecognition() {
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 speechSessionId++;
                 if (speechRecognizer != null) {
                     try { speechRecognizer.cancel(); } catch (Exception ignored) { }
