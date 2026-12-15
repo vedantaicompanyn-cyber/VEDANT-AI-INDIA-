@@ -395,6 +395,10 @@ async function ask(text, opt = {}) {
   return reply;
 }
 async function warmUp() {
+  if (navigator.onLine === false) {
+    $('#engineDot').classList.add('off');
+    return;
+  }
   const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
   const timeout = controller ? setTimeout(() => controller.abort(), 90000) : null;
   try {
@@ -409,6 +413,15 @@ async function warmUp() {
     if (timeout !== null) clearTimeout(timeout);
   }
 }
+window.addEventListener('offline', () => {
+  $('#engineDot').classList.add('off');
+  toast('Internet connection lost · VEDA cloud engine is offline');
+});
+window.addEventListener('online', () => {
+  $('#engineDot').classList.add('off');
+  toast('Internet restored · reconnecting VEDA…');
+  warmUp();
+});
 
 /* ---------- speech ---------- */
 const voices = () => ('speechSynthesis' in window ? speechSynthesis.getVoices() : []);
