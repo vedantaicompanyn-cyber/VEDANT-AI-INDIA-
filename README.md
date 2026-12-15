@@ -242,3 +242,8 @@ The native Android project is in `android/`. It loads the published VEDA web app
 
 - Voice answer requests now use their own abort controller. Cancelling a voice conversation or backgrounding VEDA aborts the pending backend request as well as invalidating its conversation ID.
 - Expected cancellation is kept quiet instead of displaying a network error; the controller is cleared safely after completion. This reduces stale voice work and unnecessary backend usage.
+
+## Android Lifecycle — Native voice cleanup
+
+- When the Android Activity is destroyed, VEDA now invalidates the active speech-recognition session before releasing native resources.
+- Pending speech is cleared; the recognizer is cancelled and destroyed; TextToSpeech is stopped and shut down; and the WebView bridge is detached before the WebView is destroyed.
