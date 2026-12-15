@@ -184,3 +184,8 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - Android now resolves installed-app launch intents on the UI thread for Maps, Chrome, WhatsApp, Spotify, Gmail, Photos, Phone, Messages and Play Store. Missing or blocked apps show a clear toast instead of failing silently.
 - Camera and Settings launch failures also show feedback. YouTube retains its direct-launch and browser fallback.
 - Android debug APK build is triggered by this native change. Actual app-opening behavior still needs verification on a device.
+
+
+### Phone Automation — Honest launch-request feedback
+- The Open App sheet now says “Trying to open …” after the Android bridge accepts a launch request, rather than implying that the target app has already opened.
+- Android native feedback remains responsible for reporting missing apps or launch failures. Device-level success still requires real-phone verification.
