@@ -383,11 +383,19 @@ async function ask(text, opt = {}) {
   return reply;
 }
 async function warmUp() {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeout = controller ? setTimeout(() => controller.abort(), 90000) : null;
   try {
-    const r = await fetch(API_BASE + '/health'); const d = await r.json();
+    const r = await fetch(API_BASE + '/health', controller ? { signal: controller.signal } : undefined);
+    const d = await r.json();
+    if (!r.ok) throw new Error('Health check failed: ' + r.status);
     if (!d.configured) toast('Server is online, but the Gemini key is not set yet');
     $('#engineDot').classList.toggle('off', !d.configured);
-  } catch (e) { $('#engineDot').classList.add('off'); }
+  } catch (e) {
+    $('#engineDot').classList.add('off');
+  } finally {
+    if (timeout !== null) clearTimeout(timeout);
+  }
 }
 
 /* ---------- speech ---------- */
