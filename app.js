@@ -244,11 +244,27 @@ function draw() {
 
 /* ---------- AI backend ---------- */
 async function callAPI(payload) {
-  const res = await fetch(API_BASE + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || ('Server error ' + res.status));
-  if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('The AI server returned an empty reply.');
-  return data.reply.trim();
+  // Render's free instance can take time to wake. Bound the wait so the UI
+  // can recover instead of leaving the chat request pending indefinitely.
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeout = controller ? setTimeout(() => controller.abort(), 90000) : null;
+  try {
+    const res = await fetch(API_BASE + '/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      ...(controller ? { signal: controller.signal } : {})
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ('Server error ' + res.status));
+    if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('The AI server returned an empty reply.');
+    return data.reply.trim();
+  } catch (e) {
+    if (e && e.name === 'AbortError') throw new Error('VEDA server took too long to respond. Please try again.');
+    throw e;
+  } finally {
+    if (timeout !== null) clearTimeout(timeout);
+  }
 }
 function friendlyError(e) {
   if (e instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(e.message))
