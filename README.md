@@ -336,3 +336,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - The hosted HTTPS VEDA WebView now explicitly disables direct file access, content-URI access, file-URL cross-origin access, and universal access from file URLs.
 - User-selected uploads continue to use the trusted-origin Android system file picker; this change removes unnecessary direct local-file access from the web content.
 - Android Build #128 validates compilation. File uploads and camera/voice flows should still be checked on a real device.
+
+## Android Security — Mixed content blocked
+
+- Android WebView now uses `MIXED_CONTENT_NEVER_ALLOW`, preventing insecure HTTP subresources from loading inside VEDA's HTTPS page.
+- HTTPS app content remains supported; any legacy HTTP-only embedded resource will be blocked and should be migrated to HTTPS rather than weakening this policy.
+- Android Build #129 validates compilation. Verify all app screens and integrations on a real device after installing the build.
