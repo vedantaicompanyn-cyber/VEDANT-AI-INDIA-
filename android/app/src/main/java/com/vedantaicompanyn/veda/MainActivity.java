@@ -379,6 +379,15 @@ public class MainActivity extends Activity {
             return true;
         }
 
+        @JavascriptInterface public void stopSpeaking() {
+            runOnUiThread(() -> {
+                pendingSpeech = null;
+                if (textToSpeech != null) {
+                    try { textToSpeech.stop(); } catch (Exception ignored) { }
+                }
+            });
+        }
+
         @JavascriptInterface public boolean setTorch(boolean enabled) {
             runOnUiThread(() -> {
                 if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
