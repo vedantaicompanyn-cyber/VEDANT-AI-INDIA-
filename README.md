@@ -167,3 +167,8 @@ The native Android project is in `android/`. It loads the published VEDA web app
 ### Core Stability — Build #94
 - Camera Vision now tracks both the main demo scan timer and its staggered detection-highlight timers. Closing Vision or backgrounding VEDA cancels every pending scan effect, preventing stale highlights from appearing after the scan has been stopped.
 - Android debug APK build is triggered by the `app.js` commit. Real-device behavior remains to be verified.
+
+
+### Core Stability — Build #95
+- Camera Vision now checks that the same Vision session is still open before displaying an AI answer, speaking it aloud, saving a reminder, or showing an error. Results that arrive after the overlay is closed, the app is backgrounded, or a new Vision session starts are ignored.
+- Android debug APK build is triggered by the `app.js` commit. Real-device behavior remains to be verified.
