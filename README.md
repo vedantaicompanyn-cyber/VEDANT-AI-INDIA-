@@ -174,3 +174,7 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - Android debug APK build is triggered by the `app.js` commit. Real-device behavior remains to be verified.
 
 **Advanced voice stability update (15 Dec 2026):** If Gemini Cloud TTS fails on Android, VEDA now falls back to the device's native text-to-speech engine using the selected language, pitch, speed and whisper volume. Starting a new speech or cancelling a reply also stops any native TTS already in progress. Cloud TTS remains the primary voice engine; this fallback and Android build still require real-device verification.
+
+### Phone Automation — YouTube launch fallback
+- The native app launcher now tries YouTube's installed launcher activity first, then opens the YouTube website in an available browser if the app is unavailable or cannot be launched.
+- Android debug build is triggered by this native change. Verify on a device; this code change does not prove that YouTube opens on every device.
