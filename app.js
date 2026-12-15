@@ -245,6 +245,10 @@ document.addEventListener('visibilitychange', () => {
     // Invalidate pending Vision work when VEDA is backgrounded.
     visionSession++;
     if (visionRequestController) { visionRequestController.abort(); visionRequestController = null; }
+    // Invalidate pending Screen Read work and stop speech tied to a hidden screen.
+    srSession++;
+    if (srRequestController) { srRequestController.abort(); srRequestController = null; }
+    stopSpeechOutput();
     // Release camera hardware when VEDA is backgrounded.
     if (stream) {
       stream.getTracks().forEach(track => track.stop());
@@ -977,13 +981,14 @@ async function askVision(key) {
 }
 $('[data-vq]').forEach(b => b.onclick = () => askVision(b.dataset.vq));
 $('#shutter').onclick = () => liveCam ? askVision('look') : scanVision();
-function closeOverlay(id) { const ov = $('#' + id); ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true'); if (id === 'vision') { visionSession++; if (visionRequestController) { visionRequestController.abort(); visionRequestController = null; } clearVisionTimers(); $('#ret').classList.remove('scanning'); if (stream) { stream.getTracks().forEach(tr => tr.stop()); stream = null; liveCam = false; } } }
+function closeOverlay(id) { const ov = $('#' + id); ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true'); if (id === 'vision') { visionSession++; if (visionRequestController) { visionRequestController.abort(); visionRequestController = null; } clearVisionTimers(); $('#ret').classList.remove('scanning'); if (stream) { stream.getTracks().forEach(tr => tr.stop()); stream = null; liveCam = false; } } if (id === 'screenread') { srSession++; if (srRequestController) { srRequestController.abort(); srRequestController = null; } stopSpeechOutput(); } }
 $$('[data-close]').forEach(b => b.onclick = () => closeOverlay(b.dataset.close));
 $('#visionBtn').onclick = openVision;
 
 /* ---------- screen read (demo capture, or upload a real screenshot) ---------- */
-let srImage = null;
+let srImage = null, srSession = 0, srRequestController = null;
 $('#readBtn').onclick = () => {
+  srSession++;
   const ov = $('#screenread'); ov.classList.add('show'); ov.setAttribute('aria-hidden', 'false');
   if (srImage) return;
   $('#capture').classList.add('scanning'); $('#srAns').textContent = 'Demo capture. A web page cannot read other apps, so upload a screenshot for a real read.';
@@ -997,17 +1002,27 @@ function fileToImage(file) {
   });
 }
 async function srAsk(prompt) {
-  const el = $('#srAns'); el.textContent = 'Reading…';
+  if (srRequestController) srRequestController.abort();
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  srRequestController = controller;
+  const session = srSession, el = $('#srAns');
+  const isCurrent = () => session === srSession && $('#screenread').classList.contains('show') && !document.hidden;
+  el.textContent = 'Reading…';
   try {
-    const answer = await ask(prompt, { source: 'voice', noHistory: true, image: srImage });
+    const answer = await ask(prompt, { source: 'voice', noHistory: true, image: srImage, signal: controller && controller.signal });
+    if (!isCurrent()) return;
     el.textContent = answer;
     await speak(answer);
-  } catch (e) { el.textContent = friendlyError(e); }
+  } catch (e) { if (isCurrent() && (!e || e.name !== 'AbortError')) el.textContent = friendlyError(e); }
+  finally { if (srRequestController === controller) srRequestController = null; }
 }
 $('#srFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const session = srSession;
   try {
-    const { image, url } = await fileToImage(f); srImage = image;
+    const { image, url } = await fileToImage(f);
+    if (session !== srSession || !$('#screenread').classList.contains('show') || document.hidden) return;
+    srImage = image;
     $('#capture').innerHTML = `<img src="${url}" alt="Uploaded screenshot" style="width:100%;height:100%;object-fit:contain;background:#000">`;
     $('#srTag').textContent = 'YOUR SCREENSHOT'; srAsk('Explain what is on this screenshot in two or three short sentences. Highlight anything urgent.');
   } catch (err) { toast(err.message); }
