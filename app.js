@@ -230,7 +230,10 @@ document.addEventListener('visibilitychange', () => {
     if (frameId !== null) cancelAnimationFrame(frameId);
     frameId = null;
     stopClock();
-    stopSpeechOutput();
+    // Stop an active microphone session as well as speech output when VEDA is backgrounded.
+    // This prevents native/browser recognition from continuing or submitting a late result.
+    if (S.state === 'listening') cancelConvo();
+    else stopSpeechOutput();
     // Cancel any demo scan so its delayed UI updates do not run in the background.
     clearVisionTimers();
     const visionOverlay = $('#vision');
