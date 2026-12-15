@@ -651,7 +651,8 @@ async function sendChat(text, opt = {}) {
   msgs.appendChild(ty); msgs.scrollTop = msgs.scrollHeight;
   try {
     const actionReply = runDeviceAutomation(text);
-    if (actionReply) { ty.remove(); addMsg('ai', actionReply); addHistory('chat', text, actionReply); return; }\n    const build = isBuild(text);
+    if (actionReply) { ty.remove(); addMsg('ai', actionReply); addHistory('chat', text, actionReply); return; }
+    const build = isBuild(text);
     if (build && S.engine === 'cloud' && typeof isMultiTask === 'function' && isMultiTask(text)) { ty.remove(); await runMultiAgent(text); return; }
     const reply = await ask(text, { mode: build ? 'build' : 'chat' });
     ty.remove();
