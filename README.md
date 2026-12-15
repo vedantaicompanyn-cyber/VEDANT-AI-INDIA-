@@ -226,3 +226,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - Screen Read requests now carry an abort signal and a session guard. Closing the Screen Read overlay or backgrounding VEDA cancels pending analysis and prevents late responses from replacing the current screen.
 - Uploaded screenshot processing checks that the same Screen Read session is still active before updating the preview or starting analysis.
 - Closing or backgrounding Screen Read also stops speech output associated with that screen. Android build success does not replace on-device verification.
+
+## Advanced Voice — Background session guard
+
+- When VEDA is backgrounded during an in-flight voice response, the voice conversation session is invalidated as well as stopping active speech playback.
+- A late AI response from the previous voice session is ignored, preventing stale text or speech from restarting after the app is backgrounded.
+- This is a lifecycle safeguard; actual voice behavior still requires device testing.
