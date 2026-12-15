@@ -508,7 +508,9 @@ async function speak(text, force) {
       if (requestTimeout !== null) clearTimeout(requestTimeout);
       if (speechRequestController === controller) speechRequestController = null;
     }
+    if (session !== speechOutputSession) return;
     const data = await res.json().catch(() => ({}));
+    if (session !== speechOutputSession) return;
     if (!res.ok || typeof data.audio !== 'string' || !data.audio) throw new Error(data.error || 'No audio returned');
     const raw = atob(data.audio), bytes = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
@@ -538,7 +540,7 @@ async function speak(text, force) {
     await new Promise((resolve, reject) => {
       const finish = () => { if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; } if (activeGeminiAudio === audio) { activeGeminiAudio = null; activeGeminiAudioUrl = null; } resolve(); };
       audio.onended = finish;
-      audio.onerror = () => { URL.revokeObjectURL(audioUrl); if (activeGeminiAudio === audio) activeGeminiAudio = null; reject(new Error('Audio playback failed')); };
+      audio.onerror = () => { if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; } if (activeGeminiAudio === audio) { activeGeminiAudio = null; activeGeminiAudioUrl = null; } reject(new Error('Audio playback failed')); };
       audio.play().catch(reject);
     });
     return;
