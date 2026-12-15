@@ -214,3 +214,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 ### Core Stability — Chat API response guard hotfix
 - Removed an accidentally misplaced speech-output session check from the shared chat API function. Chat requests now parse and validate their own response normally; speech session checks remain scoped to the TTS playback flow.
 - Android debug build is triggered by this frontend fix. Chat and voice flows still require runtime testing on the device.
+
+
+### Advanced Voice — Cancelled playback cleanup
+- Cloud audio playback now settles its pending playback promise when the active audio is paused by a newer speech session or cancellation.
+- Audio event handlers are detached and the temporary object URL is revoked through one idempotent cleanup path, preventing stale playback handlers and retained audio URLs.
+- Runtime voice behavior still requires testing on an Android device.
