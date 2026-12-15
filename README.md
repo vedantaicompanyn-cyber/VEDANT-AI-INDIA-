@@ -247,3 +247,10 @@ The native Android project is in `android/`. It loads the published VEDA web app
 
 - When the Android Activity is destroyed, VEDA now invalidates the active speech-recognition session before releasing native resources.
 - Pending speech is cleared; the recognizer is cancelled and destroyed; TextToSpeech is stopped and shut down; and the WebView bridge is detached before the WebView is destroyed.
+
+
+## Android Permissions — WebView media least privilege
+
+- WebView camera and microphone requests now map only the requested media resource to its matching Android runtime permission. A camera-only request no longer requires microphone permission, and unsupported WebView resources are denied.
+- If a new media permission request replaces an older pending request, the older request is denied. Pending WebView media and file-picker requests are also safely denied/completed when the Activity is destroyed.
+- Android Build #115 is triggered by this native change. CI success confirms compilation; camera/microphone permission behavior still needs real-device verification.
