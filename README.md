@@ -360,3 +360,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - Navigation, file-picker access, and WebView camera/microphone permissions now share one trusted-origin check: HTTPS, the exact VEDA GitHub Pages host, and the default HTTPS port (443).
 - Requests using a non-standard port on the same hostname are not treated as the trusted app origin. Normal GitHub Pages URLs continue to use the default HTTPS port.
 - Android Build #132 validates compilation; file uploads, camera, microphone, and navigation still need device-level checks.
+
+## Android Security — Revalidate media permission after prompt
+
+- Before granting a pending WebView camera or microphone request, the native permission callback rechecks the WebView's current page URL against VEDA's exact trusted HTTPS origin.
+- If the page is no longer on the trusted origin, the pending WebView media request is denied even when Android runtime permissions were granted.
+- Android Build #133 validates compilation; camera/microphone behavior still requires real-device testing.
