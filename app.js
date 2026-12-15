@@ -983,19 +983,42 @@ function clock() { const d = new Date(); $('#clock').textContent = (d.getHours()
 function fit() { const p = $('#app'); if (innerWidth <= 440) { p.style.zoom = ''; return; } p.style.zoom = Math.min(1, (innerHeight - 40) / 844, (innerWidth - 24) / 390); }
 addEventListener('resize', fit);
 async function boot() {
-  fit(); icons(); renderPersonaMenu(); setAccent(S.accent, false); $('#personaTxt').textContent = PERSONAS[S.persona].label;
-  $('#nameIn').value = S.name; $('#wakeIn').value = S.wake; applyName(); syncOrbOpts(); syncStatus(); setState('idle'); renderHist(); renderMem(); clock(); setInterval(clock, 30000);
-  addMsg('ai', `Namaste, I'm ${S.name}. Ask me anything in Hindi, Bengali, English or Hinglish. Try “build a website for my café”.`);
-  setupCloud();
-  warmUp();
-  const app = $('#app'), wrap = $('#orbWrap'), pr = app.getBoundingClientRect(), or = wrap.getBoundingClientRect();
-  wrap.style.transition = 'none'; wrap.style.transform = `translateY(${((pr.top + pr.height / 2) - (or.top + or.height / 2)) / (+app.style.zoom || 1)}px)`;
-  requestAnimationFrame(frame);
-  setTimeout(() => $('#brand').classList.add('on'), 500);
-  $$('.line').forEach((l, i) => setTimeout(() => l.classList.add('on'), 1000 + i * 300));
-  await wait(2000);
-  wrap.style.transition = ''; wrap.style.transform = ''; app.classList.remove('boot'); $('#splash').classList.add('gone');
-  await wait(600); $('#splash').remove(); orb.classList.remove('spawn');
+  const app = $('#app'), splash = $('#splash');
+  let bootTimer;
+  try {
+    // Keep a recovery path so a startup exception cannot leave the app trapped on the orb.
+    bootTimer = setTimeout(() => {
+      if (splash && splash.isConnected) {
+        console.error('VEDA startup recovery: splash timeout');
+        app && app.classList.remove('boot');
+        splash.remove();
+        if (typeof toast === 'function') toast('VEDA startup recovered. Some features may need a reload.');
+      }
+    }, 8000);
+    fit(); icons(); renderPersonaMenu(); setAccent(S.accent, false); $('#personaTxt').textContent = PERSONAS[S.persona].label;
+    $('#nameIn').value = S.name; $('#wakeIn').value = S.wake; applyName(); syncOrbOpts(); syncStatus(); setState('idle'); renderHist(); renderMem(); clock(); setInterval(clock, 30000);
+    addMsg('ai', `Namaste, I'm ${S.name}. Ask me anything in Hindi, Bengali, English or Hinglish. Try “build a website for my café”.`);
+    setupCloud();
+    warmUp();
+    const wrap = $('#orbWrap'), pr = app.getBoundingClientRect(), or = wrap.getBoundingClientRect();
+    wrap.style.transition = 'none'; wrap.style.transform = `translateY(${((pr.top + pr.height / 2) - (or.top + or.height / 2)) / (+app.style.zoom || 1)}px)`;
+    requestAnimationFrame(frame);
+    setTimeout(() => $('#brand').classList.add('on'), 500);
+    $('.line').forEach((l, i) => setTimeout(() => l.classList.add('on'), 1000 + i * 300));
+    await wait(2000);
+  } catch (e) {
+    console.error('VEDA boot failed:', e);
+    if (typeof toast === 'function') toast('Startup recovered. Please check your connection.');
+  } finally {
+    clearTimeout(bootTimer);
+    if (app) app.classList.remove('boot');
+    if (splash && splash.isConnected) {
+      splash.classList.add('gone');
+      await wait(300);
+      splash.remove();
+    }
+    if (typeof orb !== 'undefined' && orb) orb.classList.remove('spawn');
+  }
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
