@@ -421,23 +421,24 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public boolean launchApp(String appName) {
             String name = appName == null ? "" : appName.trim().toLowerCase(Locale.ROOT);
-            // Prefer the installed YouTube app, but fall back to its web URL if
-            // the package has no launch activity (or Android cannot resolve it).
+            // Launch YouTube directly first; some Android builds do not resolve
+            // ACTION_VIEW reliably for the app's main screen.
             if ("youtube".equals(name)) {
                 runOnUiThread(() -> {
                     try {
-                        Intent youtube = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"));
-                        youtube.setPackage("com.google.android.youtube");
-                        youtube.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                        startActivity(youtube);
-                    } catch (Exception appError) {
-                        try {
-                            Intent web = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"));
-                            web.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                            startActivity(web);
-                        } catch (Exception webError) {
-                            Toast.makeText(MainActivity.this, "YouTube app and browser are unavailable", Toast.LENGTH_SHORT).show();
+                        Intent launch = getPackageManager().getLaunchIntentForPackage("com.google.android.youtube");
+                        if (launch != null) {
+                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(launch);
+                            return;
                         }
+                    } catch (Exception ignored) { }
+                    try {
+                        Intent web = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"));
+                        web.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(web);
+                    } catch (Exception webError) {
+                        Toast.makeText(MainActivity.this, "YouTube app and browser are unavailable", Toast.LENGTH_SHORT).show();
                     }
                 });
                 return true;
