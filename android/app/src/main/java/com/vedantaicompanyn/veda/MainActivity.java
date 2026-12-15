@@ -45,6 +45,7 @@ public class MainActivity extends Activity {
     private VedaAndroidBridge androidBridge;
     private ValueCallback<Uri[]> pendingFileChooser;
     private PermissionRequest pendingWebPermission;
+    private boolean webMediaPermissionRequestPending = false;
     private TextToSpeech textToSpeech;
     private SpeechRecognizer speechRecognizer;
     private String pendingRecognitionLanguage;
@@ -131,6 +132,10 @@ public class MainActivity extends Activity {
                         request.deny();
                         return;
                     }
+                    if (webMediaPermissionRequestPending) {
+                        request.deny();
+                        return;
+                    }
                     if (pendingWebPermission != null) {
                         try { pendingWebPermission.deny(); } catch (Exception ignored) { }
                         pendingWebPermission = null;
@@ -156,7 +161,14 @@ public class MainActivity extends Activity {
                     if (needsCamera && !cameraGranted) missing.add(Manifest.permission.CAMERA);
                     if (needsMic && !micGranted) missing.add(Manifest.permission.RECORD_AUDIO);
                     pendingWebPermission = request;
-                    requestPermissions(missing.toArray(new String[0]), 41);
+                    webMediaPermissionRequestPending = true;
+                    try {
+                        requestPermissions(missing.toArray(new String[0]), 41);
+                    } catch (Exception e) {
+                        webMediaPermissionRequestPending = false;
+                        pendingWebPermission = null;
+                        request.deny();
+                    }
                 });
             }
         });
@@ -273,6 +285,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (requestCode == 41) {
+            webMediaPermissionRequestPending = false;
             PermissionRequest request = pendingWebPermission;
             pendingWebPermission = null;
             if (request == null) return;
@@ -633,6 +646,7 @@ public class MainActivity extends Activity {
         pendingTorchState = null;
         torchPermissionRequestPending = false;
         bluetoothPermissionRequestPending = false;
+        webMediaPermissionRequestPending = false;
         if (pendingWebPermission != null) {
             try { pendingWebPermission.deny(); } catch (Exception ignored) { }
             pendingWebPermission = null;
