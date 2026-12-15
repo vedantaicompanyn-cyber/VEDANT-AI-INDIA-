@@ -109,13 +109,36 @@ public class MainActivity extends Activity {
             }
             @Override public void onPermissionRequest(PermissionRequest request) {
                 runOnUiThread(() -> {
-                    boolean camera = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
-                    boolean mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-                    if (camera && mic) request.grant(request.getResources());
-                    else {
-                        pendingWebPermission = request;
-                        requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, 41);
+                    if (webView == null || isFinishing() || isDestroyed()) {
+                        request.deny();
+                        return;
                     }
+                    if (pendingWebPermission != null) {
+                        try { pendingWebPermission.deny(); } catch (Exception ignored) { }
+                        pendingWebPermission = null;
+                    }
+                    String[] resources = request.getResources();
+                    boolean needsCamera = false, needsMic = false, unsupported = false;
+                    for (String resource : resources) {
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) needsCamera = true;
+                        else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) needsMic = true;
+                        else unsupported = true;
+                    }
+                    if (unsupported || (!needsCamera && !needsMic)) {
+                        request.deny();
+                        return;
+                    }
+                    boolean cameraGranted = !needsCamera || checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+                    boolean micGranted = !needsMic || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+                    if (cameraGranted && micGranted) {
+                        request.grant(resources);
+                        return;
+                    }
+                    java.util.ArrayList<String> missing = new java.util.ArrayList<>();
+                    if (needsCamera && !cameraGranted) missing.add(Manifest.permission.CAMERA);
+                    if (needsMic && !micGranted) missing.add(Manifest.permission.RECORD_AUDIO);
+                    pendingWebPermission = request;
+                    requestPermissions(missing.toArray(new String[0]), 41);
                 });
             }
         });
@@ -215,12 +238,19 @@ public class MainActivity extends Activity {
             }, 300);
             return;
         }
-        if (requestCode == 41 && pendingWebPermission != null) {
-            boolean granted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                    && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-            if (granted) pendingWebPermission.grant(pendingWebPermission.getResources());
-            else pendingWebPermission.deny();
+        if (requestCode == 41) {
+            PermissionRequest request = pendingWebPermission;
             pendingWebPermission = null;
+            if (request == null) return;
+            boolean needsCamera = false, needsMic = false;
+            for (String resource : request.getResources()) {
+                if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) needsCamera = true;
+                if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) needsMic = true;
+            }
+            boolean granted = (!needsCamera || checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
+                    && (!needsMic || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
+            if (granted && webView != null && !isFinishing() && !isDestroyed()) request.grant(request.getResources());
+            else request.deny();
         }
     }
 
@@ -554,6 +584,14 @@ public class MainActivity extends Activity {
         speechSessionId++;
         pendingRecognitionSessionId = speechSessionId;
         pendingSpeech = null;
+        if (pendingWebPermission != null) {
+            try { pendingWebPermission.deny(); } catch (Exception ignored) { }
+            pendingWebPermission = null;
+        }
+        if (pendingFileChooser != null) {
+            try { pendingFileChooser.onReceiveValue(null); } catch (Exception ignored) { }
+            pendingFileChooser = null;
+        }
         if (speechRecognizer != null) {
             try { speechRecognizer.cancel(); } catch (Exception ignored) { }
             speechRecognizer.destroy();
