@@ -254,3 +254,10 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - WebView camera and microphone requests now map only the requested media resource to its matching Android runtime permission. A camera-only request no longer requires microphone permission, and unsupported WebView resources are denied.
 - If a new media permission request replaces an older pending request, the older request is denied. Pending WebView media and file-picker requests are also safely denied/completed when the Activity is destroyed.
 - Android Build #115 is triggered by this native change. CI success confirms compilation; camera/microphone permission behavior still needs real-device verification.
+
+
+## Android Sign-In — Lifecycle-safe callback handling
+
+- Google Sign-In cancellation or a missing activity result now exits without attempting to parse a null result.
+- Firebase completion callbacks check that the Activity is still active before showing feedback or calling the WebView bridge. A destroyed WebView is no longer accessed by a late sign-in callback.
+- Android Build #116 is triggered by this native change. CI compilation does not replace real-device sign-in testing.
