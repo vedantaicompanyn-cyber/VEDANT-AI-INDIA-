@@ -230,6 +230,7 @@ document.addEventListener('visibilitychange', () => {
     if (frameId !== null) cancelAnimationFrame(frameId);
     frameId = null;
     stopClock();
+    stopSpeechOutput();
     // Release camera hardware when VEDA is backgrounded.
     if (stream) {
       stream.getTracks().forEach(track => track.stop());
@@ -445,8 +446,9 @@ window.addEventListener('online', () => {
 
 /* ---------- speech ---------- */
 const voices = () => ('speechSynthesis' in window ? speechSynthesis.getVoices() : []);
-let activeGeminiAudio = null;
+let activeGeminiAudio = null, speechRequestController = null;
 function stopSpeechOutput() {
+  if (speechRequestController) { try { speechRequestController.abort(); } catch (e) {} speechRequestController = null; }
   if (activeGeminiAudio) {
     try { activeGeminiAudio.pause(); activeGeminiAudio.currentTime = 0; } catch (e) {}
     activeGeminiAudio = null;
@@ -457,11 +459,22 @@ async function speak(text, force) {
   if (!force && !S.speak) return;
   const clean = stripMd(text), L = detectLang(clean);
   const language = L === 'HI' ? 'hi-IN' : L === 'BN' ? 'bn-IN' : 'en-IN';
+  stopSpeechOutput();
   try {
-    const res = await fetch(API_BASE + '/api/tts', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: clean, voice: S.geminiVoice || 'male', language })
-    });
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    speechRequestController = controller;
+    const requestTimeout = controller ? setTimeout(() => controller.abort(), 60000) : null;
+    let res;
+    try {
+      res = await fetch(API_BASE + '/api/tts', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: clean, voice: S.geminiVoice || 'male', language }),
+        ...(controller ? { signal: controller.signal } : {})
+      });
+    } finally {
+      if (requestTimeout !== null) clearTimeout(requestTimeout);
+      if (speechRequestController === controller) speechRequestController = null;
+    }
     const data = await res.json().catch(() => ({}));
     if (!res.ok || typeof data.audio !== 'string' || !data.audio) throw new Error(data.error || 'No audio returned');
     const raw = atob(data.audio), bytes = new Uint8Array(raw.length);
@@ -497,6 +510,7 @@ async function speak(text, force) {
     return;
   } catch (e) {
     if (activeGeminiAudio) { try { activeGeminiAudio.pause(); } catch (x) {} activeGeminiAudio = null; }
+    if (e && e.name === 'AbortError') return;
     // Cloud voice is the selected output engine. Never silently fall back to
     // Android/browser TTS, which ignores the Gemini male/female voice choice.
     toast('Gemini Cloud TTS unavailable · check server/model');
@@ -515,7 +529,7 @@ function startListening() {
   if (S.engine === 'shield') { toast('Privacy Shield: voice input uses your browser speech service, so it is off. Type in Chat.'); go('chat'); $('#chatIn').focus(); return; }
   if (window.VEDAAndroid && typeof window.VEDAAndroid.startSpeechRecognition === 'function') {
     const id = ++convoId;
-    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    stopSpeechOutput();
     setState('listening'); subUser.textContent = ''; subAi.textContent = '';
     window.VEDANativeSpeechResult = text => {
       if (id !== convoId) return;
@@ -533,7 +547,7 @@ function startListening() {
     return;
   }
   if (!SRClass) { toast('Voice input is not supported in this browser. Try Chrome, or type in Chat.'); go('chat'); $('#chatIn').focus(); return; }
-  const id = ++convoId; if (window.speechSynthesis) window.speechSynthesis.cancel(); setState('listening'); subUser.textContent = ''; subAi.textContent = '';
+  const id = ++convoId; stopSpeechOutput(); setState('listening'); subUser.textContent = ''; subAi.textContent = '';
   let finalText = '', failed = false;
   const r = rec = new SRClass();
   r.lang = SPEECH_LANGS[S.speechLang][1]; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
@@ -566,7 +580,7 @@ async function handleVoice(text, id) {
   }
   if (id === convoId) setState('idle');
 }
-function cancelConvo() { convoId++; if (window.VEDAAndroid && window.VEDAAndroid.stopSpeechRecognition) { try { window.VEDAAndroid.stopSpeechRecognition(); } catch (e) {} } if (rec) { try { rec.abort(); } catch (e) {} rec = null; } if (window.speechSynthesis) window.speechSynthesis.cancel(); setState('idle'); }
+function cancelConvo() { convoId++; if (window.VEDAAndroid && window.VEDAAndroid.stopSpeechRecognition) { try { window.VEDAAndroid.stopSpeechRecognition(); } catch (e) {} } if (rec) { try { rec.abort(); } catch (e) {} rec = null; } stopSpeechOutput(); setState('idle'); }
 function onMic() { go('home'); closeAll(); S.state === 'listening' ? cancelConvo() : startListening(); }
 $('#micBtn').onclick = onMic; $('#orbWrap').onclick = onMic; $('#chatMic').onclick = onMic;
 $('#orbWrap').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onMic(); } };
