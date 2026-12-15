@@ -115,6 +115,14 @@ public class MainActivity extends Activity {
         webView.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
                 completePendingFileChooser(null);
+                Uri pageUri = view == null || view.getUrl() == null ? null : Uri.parse(view.getUrl());
+                boolean trustedOrigin = pageUri != null
+                        && "https".equalsIgnoreCase(pageUri.getScheme())
+                        && APP_HOST.equalsIgnoreCase(pageUri.getHost());
+                if (!trustedOrigin) {
+                    try { filePathCallback.onReceiveValue(null); } catch (Exception ignored) { }
+                    return true;
+                }
                 pendingFileChooser = filePathCallback;
                 try {
                     Intent intent = fileChooserParams.createIntent();
