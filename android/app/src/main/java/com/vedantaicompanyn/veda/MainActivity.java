@@ -50,6 +50,7 @@ public class MainActivity extends Activity {
     private String pendingRecognitionLanguage;
     private long speechSessionId = 0;
     private long pendingRecognitionSessionId = 0;
+    private boolean speechPermissionRequestPending = false;
     private boolean ttsReady = false;
     private static final int GOOGLE_SIGN_IN_REQUEST = 44;
     private FirebaseAuth firebaseAuth;
@@ -253,6 +254,7 @@ public class MainActivity extends Activity {
             return;
         }
         if (requestCode == 45) {
+            speechPermissionRequestPending = false;
             final long session = pendingRecognitionSessionId;
             if (session != speechSessionId) return;
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
@@ -422,7 +424,10 @@ public class MainActivity extends Activity {
                 pendingRecognitionSessionId = session;
                 pendingRecognitionLanguage = language;
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 45);
+                    if (!speechPermissionRequestPending) {
+                        speechPermissionRequestPending = true;
+                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 45);
+                    }
                     return;
                 }
                 startNativeRecognition(language, session);
@@ -621,6 +626,7 @@ public class MainActivity extends Activity {
         speechSessionId++;
         pendingRecognitionSessionId = speechSessionId;
         pendingSpeech = null;
+        speechPermissionRequestPending = false;
         pendingTorchState = null;
         torchPermissionRequestPending = false;
         bluetoothPermissionRequestPending = false;
