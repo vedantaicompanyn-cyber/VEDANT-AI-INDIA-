@@ -300,3 +300,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - Native TextToSpeech initialization callbacks now exit if the Activity is finishing/destroyed or the TTS engine has already been released.
 - Native speech start/stop bridge work checks Activity lifecycle before queuing or touching TTS state. The shared speech helper also refuses to speak after teardown.
 - Android Build #122 is triggered by this native change. Voice playback and teardown still require real-device verification.
+
+## Android Voice — Microphone permission prompt guard
+
+- Repeated native voice-start requests while the microphone permission prompt is open now share one permission request. The newest recognition session/language remains the one eligible to start after permission is granted.
+- The permission callback clears the pending flag before checking the active recognition session, so a cancelled or superseded session cannot start listening. Activity teardown also clears the pending flag.
+- Android Build #123 is triggered by this native change. Microphone permission and voice recognition still require real-device verification.
