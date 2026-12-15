@@ -330,3 +330,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - The Android file picker now opens only when the WebView's current page uses HTTPS and the exact trusted VEDA host. File-picker requests from other or malformed origins are completed as cancelled without launching the system picker.
 - Existing single-completion cleanup remains in place for accepted requests, picker failures, cancellation, and Activity teardown.
 - Android Build #127 validates compilation; file selection and origin handling still require real-device verification.
+
+## Android Security — WebView local-file access disabled
+
+- The hosted HTTPS VEDA WebView now explicitly disables direct file access, content-URI access, file-URL cross-origin access, and universal access from file URLs.
+- User-selected uploads continue to use the trusted-origin Android system file picker; this change removes unnecessary direct local-file access from the web content.
+- Android Build #128 validates compilation. File uploads and camera/voice flows should still be checked on a real device.
