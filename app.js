@@ -38,7 +38,19 @@ if (!PERSONAS[S.persona]) S.persona = 'jarvis';
 const savePrefs = () => store.set('prefs', Object.fromEntries(Object.keys(DEFAULTS).map(k => [k, S[k]])));
 
 let MEM = store.get('mem', []);       // [{tag,text,ts}]
-let HIST = store.get('hist', []);     // [{k,t,s,ts}]
+let HIST = store.get('hist', []);
+let DEL = store.get('del', {});       // tombstones {id: ts} so Forget/Clear also reaches other devices
+function markDeleted(ids) {
+  const now = Date.now(); ids.filter(Boolean).forEach(id => { DEL[id] = now; });
+  const keys = Object.keys(DEL).sort((a, b) => DEL[b] - DEL[a]).slice(0, 300), next = {}; keys.forEach(k => { next[k] = DEL[k]; });
+  DEL = next; store.set('del', DEL);
+}
+const honorific = () => (S.persona === 'jarvis' ? ', sir.' : '.');
+function sandboxHtml(html) {
+  // AI-built pages must not see the Android bridge. Best effort: hide it before the page's own scripts run.
+  const guard = '<script>try{delete window.VEDAAndroid}catch(e){}try{window.VEDAAndroid=undefined}catch(e){}<\/script>';
+  return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + guard) : guard + html;
+}     // [{k,t,s,ts}]
 const convo = [];                     // chat context sent to the server
 let inFlight = false;
 
@@ -53,7 +65,7 @@ const FIREBASE_CONFIG = {
   appId: "1:73980822768:web:bb95939f8da18c7113ae35",
   measurementId: "G-HV2R8TG4JR"
 };
-let cloudAuth = null, cloudDb = null, cloudUser = null, cloudReady = false, cloudBusy = false;
+let cloudAuth = null, cloudDb = null, cloudUser = null, cloudReady = false, cloudBusy = false, cloudDirty = false;
 function cloudStatus(message) { const el = $('#cloudStatus'); if (el) el.textContent = message; }
 function makeId() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'veda-' + Date.now() + '-' + Math.random().toString(36).slice(2); }
 async function replaceCloudCollection(name, items) {
@@ -67,12 +79,17 @@ async function replaceCloudCollection(name, items) {
 }
 async function persistCloud() {
   if (S.engine === 'shield') return;
-  if (!cloudUser || !cloudReady || cloudBusy) return;
-  cloudBusy = true;
+  if (!cloudUser || !cloudReady) return;
+  if (cloudBusy) { cloudDirty = true; return; }   // never drop an edit made during a sync
+  cloudBusy = true; cloudDirty = false;
   try {
     await Promise.all([replaceCloudCollection('memories', MEM), replaceCloudCollection('history', HIST)]);
   } catch (e) { console.warn('VEDA cloud sync:', e); cloudStatus('Sync paused. Check your connection and Firestore rules.'); }
-  finally { cloudBusy = false; }
+  try {
+    const ids = Object.keys(DEL);
+    if (ids.length) { const col = cloudDb.collection('users').doc(cloudUser.uid).collection('deleted'), b = cloudDb.batch(); ids.forEach(id => b.set(col.doc(id), { ts: DEL[id] })); await b.commit(); }
+  } catch (e) { console.warn('VEDA tombstones:', e); }
+  finally { cloudBusy = false; if (cloudDirty) { cloudDirty = false; persistCloud(); } }
 }
 async function loadCloudData(user) {
   cloudReady = false;
@@ -82,12 +99,13 @@ async function loadCloudData(user) {
   const [memSnap, histSnap] = await Promise.all([base.collection('memories').get(), base.collection('history').get()]);
   const remoteMem = memSnap.docs.map(d => Object.assign({ id: d.id }, d.data()));
   const remoteHist = histSnap.docs.map(d => Object.assign({ id: d.id }, d.data()));
+  try { const dSnap = await base.collection('deleted').get(); dSnap.docs.forEach(d => { const ts = Number(d.data().ts || 0); if (ts > Number(DEL[d.id] || 0)) DEL[d.id] = ts; }); store.set('del', DEL); } catch (e) { console.warn('VEDA tombstones read:', e); }
   MEM.forEach(x => { if (!x.id) x.id = makeId(); });
   HIST.forEach(x => { if (!x.id) x.id = makeId(); });
   const merge = (local, remote) => {
     const map = new Map();
     [...remote, ...local].forEach(x => { const old = map.get(x.id); if (!old || Number(x.ts || 0) >= Number(old.ts || 0)) map.set(x.id, x); });
-    return [...map.values()].sort((a,b) => Number(b.ts || 0) - Number(a.ts || 0));
+    return [...map.values()].filter(x => !(DEL[x.id] >= Number(x.ts || 0))).sort((a,b) => Number(b.ts || 0) - Number(a.ts || 0));
   };
   MEM = merge(MEM, remoteMem).slice(0,20);
   HIST = merge(HIST, remoteHist).slice(0,100);
@@ -335,7 +353,7 @@ async function ask(text, opt = {}) {
   const codeMemory = MEM.find(m => m.tag === 'Code' && typeof m.text === 'string');
   const savedCode = codeMemory && codeMemory.text.match(/remember is\s+([^.!?]+)/i);
   if (isCodeQuestion && savedCode) {
-    const reply = 'The code you asked me to remember is ' + savedCode[1].trim() + ', sir.';
+    const reply = 'The code you asked me to remember is ' + savedCode[1].trim() + honorific();
     if (!opt.noHistory) { convo.push({ role: 'user', content: text.slice(0, 2000) }, { role: 'model', content: reply }); while (convo.length > 24) convo.shift(); }
     return reply;
   }
@@ -345,14 +363,14 @@ async function ask(text, opt = {}) {
   if (isPreferenceQuestion && savedPreference) {
     const language = savedPreference[1].trim();
     const reply = /[\u0900-\u097F]|\b(meri|kya|hai)\b/i.test(text)
-      ? 'Aapko ' + language + ' mein baat karna pasand hai, sir.'
-      : 'Your preferred language is ' + language + ', sir.';
+      ? 'Aapko ' + language + ' mein baat karna pasand hai' + honorific()
+      : 'Your preferred language is ' + language + honorific();
     if (!opt.noHistory) { convo.push({ role: 'user', content: text.slice(0, 2000) }, { role: 'model', content: reply }); while (convo.length > 24) convo.shift(); }
     return reply;
   }
   if (isPreferenceQuestion && !savedPreference) {
     // Do not reconstruct a preference after the user has removed its Smart Memory card.
-    const reply = "I don't have a saved language preference right now, sir.";
+    const reply = "I don't have a saved language preference right now" + honorific();
     if (!opt.noHistory) { convo.push({ role: 'user', content: text.slice(0, 2000) }, { role: 'model', content: reply }); while (convo.length > 24) convo.shift(); }
     return reply;
   }
@@ -362,8 +380,8 @@ async function ask(text, opt = {}) {
   if (isNameQuestion && savedName) {
     const userName = savedName[1].trim();
     const reply = /[\u0900-\u097F]|\b(mera|naam|kya|batao)\b/i.test(text)
-      ? 'Aapka naam ' + userName + ' hai, sir.'
-      : 'Your name is ' + userName + ', sir.';
+      ? 'Aapka naam ' + userName + ' hai' + honorific()
+      : 'Your name is ' + userName + honorific();
     if (!opt.noHistory) {
       convo.push({ role: 'user', content: text.slice(0, 2000) }, { role: 'model', content: reply });
       while (convo.length > 24) convo.shift();
@@ -633,6 +651,7 @@ async function sendChat(text, opt = {}) {
   const ty = document.createElement('div'); ty.className = 'msg ai'; ty.innerHTML = '<div class="bubble glass typing"><i></i><i></i><i></i></div>';
   msgs.appendChild(ty); msgs.scrollTop = msgs.scrollHeight;
   try {
+    if (typeof isAgentCmd === 'function' && isAgentCmd(text)) { ty.remove(); await runAutoAgent(text); return; }
     const build = isBuild(text);
     const appBuild = build && /\b(app|application|mobile app|android app|expense tracker|todo app|to-do app)\b/i.test(text)
       && !/\b(website|web site|webpage|web page|landing page|portfolio site)\b/i.test(text);
@@ -659,7 +678,7 @@ function addBuilder(html, prompt) {
   const d = document.createElement('div'); d.className = 'msg ai wide';
   d.innerHTML = `<div class="builder glass"><div class="b-head"><span class="b-title"><i data-lucide="${isApp ? 'smartphone' : 'globe'}"></i>Live Builder · ${isApp ? 'App' : 'Website'}</span><div class="mseg" role="tablist"><button class="on" data-v="prev" role="tab" aria-selected="true">Preview</button><button data-v="code" role="tab" aria-selected="false">Code</button></div></div><div class="b-body"><iframe title="Live preview" sandbox="allow-scripts"></iframe><pre class="mono"></pre><div class="b-steps"><div><i data-lucide="circle-dashed"></i>Scaffolding layout</div><div><i data-lucide="circle-dashed"></i>Writing components</div><div><i data-lucide="circle-dashed"></i>Applying your theme glow</div><div><i data-lucide="circle-dashed"></i>Rendering live preview</div></div></div><div class="b-foot"><button class="btn primary grow" data-b="dl"><i data-lucide="download"></i>Download code</button><button class="btn" data-b="copy" aria-label="Copy code"><i data-lucide="copy"></i></button></div></div>`;
   msgs.appendChild(d); icons(); msgs.scrollTop = msgs.scrollHeight;
-  d.querySelector('iframe').srcdoc = html; d.querySelector('pre').textContent = html;
+  d.querySelector('iframe').srcdoc = sandboxHtml(html); d.querySelector('pre').textContent = html;
   [...d.querySelectorAll('.b-steps div')].forEach((s, i) => setTimeout(() => { s.classList.add('ok'); s.innerHTML = `<i data-lucide="circle-check"></i>${esc(s.textContent)}`; icons(); }, 380 * (i + 1)));
   setTimeout(() => d.querySelector('.b-steps').classList.add('hide'), 380 * 5);
   d.querySelector('.mseg').onclick = e => {
@@ -812,7 +831,7 @@ function renderHist() {
 }
 $('#hSearch').oninput = renderHist;
 $('#tlWrap').onclick = e => { const b = e.target.closest('.tli'); if (b) b.classList.toggle('open'); };
-$('#clearHist').onclick = () => { if (!HIST.length) return toast('History is already empty'); if (confirm('Clear all saved history on this device and your signed-in account?')) { HIST = []; store.set('hist', HIST); renderHist(); persistCloud(); toast('History cleared'); } };
+$('#clearHist').onclick = () => { if (!HIST.length) return toast('History is already empty'); if (confirm('Clear all saved history on this device and your signed-in account?')) { markDeleted(HIST.map(h => h.id)); HIST = []; store.set('hist', HIST); renderHist(); persistCloud(); toast('History cleared'); } };
 function renderMem() {
   $('#mems').innerHTML = MEM.length ? MEM.map((m, i) => `<article class="mem glass" data-i="${i}"><div class="mh"><span class="tag mono">${esc(m.tag)}</span><time class="mono">${relTime(m.ts)}</time></div><p class="mt">${esc(m.text)}</p><div class="mf"><button class="sbtn" data-m="edit"><i data-lucide="pencil"></i>Edit</button><button class="sbtn danger" data-m="forget"><i data-lucide="trash-2"></i>Forget</button></div></article>`).join('') : '<p class="empty">Nothing saved yet. Tap Add to teach me something about you.</p>'; icons();
 }
@@ -823,7 +842,7 @@ $('#mems').onclick = e => {
   if (b.dataset.m === 'edit') {
     if (mt.isContentEditable) { MEM[i].text = (mt.textContent.trim() || MEM[i].text).slice(0, 200); MEM[i].ts = Date.now(); saveMem(); renderMem(); toast('Memory updated'); }
     else { mt.contentEditable = 'true'; mt.focus(); getSelection().selectAllChildren(mt); getSelection().collapseToEnd(); b.innerHTML = '<i data-lucide="check"></i>Save'; icons(); }
-  } else { card.classList.add('leaving'); setTimeout(() => { MEM.splice(i, 1); saveMem(); renderMem(); toast(`${S.name} forgot that`); }, 420); }
+  } else { card.classList.add('leaving'); setTimeout(() => { markDeleted(MEM.splice(i, 1).map(m => m.id)); saveMem(); renderMem(); toast(`${S.name} forgot that`); }, 420); }
 };
 $('#mems').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('mt') && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); e.target.closest('.mem').querySelector('[data-m=edit]').click(); } });
 $('#addMem').onclick = () => { if (MEM.length >= 20) return toast('Memory is full (20). Forget something first.'); MEM.unshift({ id: makeId(), tag: 'Note', text: 'New memory', ts: Date.now() }); saveMem(); renderMem(); $('#mems .mem [data-m=edit]').click(); };

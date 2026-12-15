@@ -444,3 +444,17 @@ select.field option{background:#101118;color:#fff}
 
 /* make the hidden attribute always win over component display rules */
 [hidden]{display:none!important}
+
+/* ---------- v3 ---------- */
+.qpill.on{background:rgba(var(--a),.18);box-shadow:0 0 18px rgba(var(--a),.35)}
+.qpill.on .lucide{animation:blink 1.2s infinite}
+.chip.on{background:rgba(var(--a),.2);border-color:rgba(var(--a),.6)}
+.adraft{padding:12px 14px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;border-bottom:1px solid rgba(255,255,255,.06)}
+.adraft p{font-size:13px;line-height:1.5;white-space:pre-wrap;color:var(--text)}
+.bootver{position:absolute;top:calc(50% - 170px);left:0;right:0;font-size:9.5px;letter-spacing:.18em;color:var(--muted);text-align:center}
+.bootbar{position:absolute;top:calc(50% - 154px);left:50%;transform:translateX(-50%);width:min(220px,60%);height:2px;background:rgba(255,255,255,.08);border-radius:2px;overflow:hidden}
+.bootbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,transparent,var(--accent));box-shadow:0 0 10px var(--accent);animation:bootfill 2s ease-out forwards}
+@keyframes bootfill{to{width:100%}}
+#vision.watching .ret i{border-color:var(--accent);box-shadow:0 0 12px rgba(var(--a),.6)}
+#vision.watching #objTag{color:var(--accent);animation:blink 1.4s infinite}
+@media(prefers-reduced-motion:reduce){.bootbar i{animation:none;width:100%}}

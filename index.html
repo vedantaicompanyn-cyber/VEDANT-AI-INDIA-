@@ -19,6 +19,7 @@
 <script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script defer src="app.js"></script>
 <script defer src="veda-v2.js"></script>
+<script defer src="veda-v3.js"></script>
 </head>
 <body>
 <div class="phone app boot" id="app">
@@ -72,6 +73,7 @@
       <div class="quick chrome">
         <button class="qpill glass" id="visionBtn"><i data-lucide="camera"></i>Camera Vision</button>
         <button class="qpill glass" id="readBtn"><i data-lucide="scan-text"></i>Screen Read</button>
+        <button class="qpill glass" id="liveBtn" aria-pressed="false" aria-label="Hands-free live voice" title="Hands-free live voice"><i data-lucide="audio-lines"></i>Live</button>
       </div>
     </section>
 
@@ -81,6 +83,7 @@
       <div class="chips" id="chatChips">
         <button class="chip glass" data-p="Build a gym website and write an Instagram launch post"><i data-lucide="users"></i>Gym site + Insta post</button>
         <button class="chip glass" data-p="Build a website for my café"><i data-lucide="globe"></i>Build a café website</button>
+        <button class="chip glass" data-p="/agent Remember that I like chai, switch to Best Friend and open History"><i data-lucide="bot"></i>Autopilot demo</button>
         <button class="chip glass" data-p="Create a todo app"><i data-lucide="app-window"></i>Create a todo app</button>
         <button class="chip glass" data-p="Aaj ka mausam kaisa hai?"><i data-lucide="cloud-sun"></i>Aaj ka mausam?</button>
         <button class="chip glass" data-p="Tell me a joke"><i data-lucide="laugh"></i>Tell me a joke</button>
@@ -238,6 +241,7 @@
         <button class="chip glass" data-vq="what">What is this?</button>
         <button class="chip glass" data-vq="read">Read the text</button>
         <button class="chip glass" data-vq="remind">Save to memory</button>
+        <button class="chip glass" id="liveCamBtn" aria-pressed="false"><i data-lucide="radio"></i>Live watch</button>
         <button class="chip glass" data-vq="translate">Translate to Hindi</button>
       </div>
       <div class="ov-ctl"><span class="demo-tag mono">Point &amp; ask</span><button class="shutter" id="shutter" aria-label="Analyze frame"><i></i></button><span class="demo-tag mono" id="objTag">AI · Demo</span></div>
@@ -263,6 +267,8 @@
   <!-- Splash -->
   <div id="splash" aria-hidden="true">
     <p class="brand mono" id="brand" data-name>VEDA</p>
+    <p class="mono bootver">v3.0 · LIVE AUTONOMOUS</p>
+    <div class="bootbar"><i></i></div>
     <div class="lines mono">
       <p class="line">&gt; NEURAL CORE, PROACTIVE ENGINE &amp; MEMORY ... <em>ONLINE</em></p>
       <p class="line">&gt; VOICE PRINT BIOMETRIC LOCK ... <em>PREVIEW</em></p>
