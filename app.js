@@ -506,17 +506,17 @@ function runDeviceAutomation(raw) {
     chrome: 'Chrome', gmail: 'Gmail', camera: 'Camera', photos: 'Photos',
     phone: 'Phone', messages: 'Messages', settings: 'Settings', 'play store': 'Play Store'
   };
-  let m = text.match(/^(?:open|launch)\\s+(youtube|whatsapp|spotify|maps|chrome|gmail|camera|photos|phone|messages|settings|play store)\\s*$/i)
-    || text.match(/^(youtube|whatsapp|spotify|maps|chrome|gmail|camera|photos|phone|messages|settings|play store)\\s+(?:kholo|khol do|open karo)$/i);
+  let m = text.match(/^(?:open|launch)\s+(youtube|whatsapp|spotify|maps|chrome|gmail|camera|photos|phone|messages|settings|play store)\s*$/i)
+    || text.match(/^(youtube|whatsapp|spotify|maps|chrome|gmail|camera|photos|phone|messages|settings|play store)\s+(?:kholo|khol do|open karo)$/i);
   if (m) {
     const app = appNames[m[1].toLowerCase()];
     if (!androidBridge || typeof androidBridge.launchApp !== 'function') return 'यह automation चलाने के लिए VEDA Android app चाहिए।';
     const ok = androidBridge.launchApp(app);
     return ok ? app + ' खोल रहा हूँ।' : app + ' फोन में नहीं मिला या खुल नहीं पाया।';
   }
-  m = text.match(/^(?:play|search and play|chalao|bajao)\\s+(.+)$/i)
-    || text.match(/^(?:gana|gaana)\\s+(.+?)\\s+(?:chalao|bajao)$/i)
-    || text.match(/^(?:गाना|गाना बजाओ)\\s+(.+)$/u);
+  m = text.match(/^(?:play|search and play|chalao|bajao)\s+(.+)$/i)
+    || text.match(/^(?:gana|gaana)\s+(.+?)\s+(?:chalao|bajao)$/i)
+    || text.match(/^(?:गाना|गाना बजाओ)\s+(.+)$/u);
   if (m) {
     const song = m[1].trim();
     if (!song || song.length > 120) return 'गाने का नाम थोड़ा छोटा करके बताइए।';
@@ -524,10 +524,10 @@ function runDeviceAutomation(raw) {
     const ok = androidBridge.openYoutubeSearch(song);
     return ok ? 'YouTube पर “' + song + '” खोज रहा हूँ। गाना चुनकर Play दबाएँ।' : 'YouTube नहीं खुल पाया।';
   }
-  m = text.match(/^(?:whatsapp\\s+par\\s+)?(\\+?\\d{10,15})\\s+ko\\s+message\\s+bhejo\\s+([\\s\\S]+)$/i)
-    || text.match(/^(?:send|bhejo)\\s+(?:a\\s+)?(?:whatsapp\\s+)?message\\s+(?:to\\s+)?(\\+?\\d{10,15})\\s+(?:saying\\s+|that\\s+|:\\s*)?([\\s\\S]+)$/i);
+  m = text.match(/^(?:whatsapp\s+par\s+)?(\+?\d{10,15})\s+ko\s+message\s+bhejo\s+([\s\S]+)$/i)
+    || text.match(/^(?:send|bhejo)\s+(?:a\s+)?(?:whatsapp\s+)?message\s+(?:to\s+)?(\+?\d{10,15})\s+(?:saying\s+|that\s+|:\s*)?([\s\S]+)$/i);
   if (m) {
-    const number = m[1].replace(/\\D/g, ''), message = m[2].trim();
+    const number = m[1].replace(/\D/g, ''), message = m[2].trim();
     if (number.length < 10 || number.length > 15 || !message) return 'सही country code वाला नंबर और message दें।';
     window.location.href = 'https://wa.me/' + number + '?text=' + encodeURIComponent(message);
     return 'WhatsApp में message तैयार कर रहा हूँ। भेजने से पहले message जाँचकर Send दबाएँ।';
@@ -538,7 +538,8 @@ function runDeviceAutomation(raw) {
 async function handleVoice(text, id) {
   applyMood(text); setLang(detectLang(text)); setState('thinking');
   try {
-    const actionReply = runDeviceAutomation(text);\n    const reply = actionReply || await ask(text, { source: 'voice' });
+    const actionReply = runDeviceAutomation(text);
+    const reply = actionReply || await ask(text, { source: 'voice' });
     if (id !== convoId) return;
     addHistory('voice', text, reply); setState('speaking');
     await Promise.all([typeWords(subAi, stripMd(reply), id), speak(reply)]);
@@ -649,7 +650,8 @@ async function sendChat(text, opt = {}) {
   const ty = document.createElement('div'); ty.className = 'msg ai'; ty.innerHTML = '<div class="bubble glass typing"><i></i><i></i><i></i></div>';
   msgs.appendChild(ty); msgs.scrollTop = msgs.scrollHeight;
   try {
-    const actionReply = runDeviceAutomation(text);\n    if (actionReply) { ty.remove(); addMsg('ai', actionReply); addHistory('chat', text, actionReply); return; }\n    const build = isBuild(text);
+    const actionReply = runDeviceAutomation(text);
+    if (actionReply) { ty.remove(); addMsg('ai', actionReply); addHistory('chat', text, actionReply); return; }\n    const build = isBuild(text);
     if (build && S.engine === 'cloud' && typeof isMultiTask === 'function' && isMultiTask(text)) { ty.remove(); await runMultiAgent(text); return; }
     const reply = await ask(text, { mode: build ? 'build' : 'chat' });
     ty.remove();
