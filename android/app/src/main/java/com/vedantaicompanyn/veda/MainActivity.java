@@ -329,8 +329,15 @@ public class MainActivity extends Activity {
             }
             boolean granted = (!needsCamera || checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
                     && (!needsMic || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
-            if (granted && webView != null && !isFinishing() && !isDestroyed()) request.grant(request.getResources());
-            else request.deny();
+            // The page may have navigated while Android's runtime permission dialog was open.
+            Uri currentPageUri = webView == null || webView.getUrl() == null
+                    ? null : Uri.parse(webView.getUrl());
+            boolean currentPageTrusted = isTrustedAppOrigin(currentPageUri);
+            if (granted && currentPageTrusted && !isFinishing() && !isDestroyed()) {
+                request.grant(request.getResources());
+            } else {
+                request.deny();
+            }
         }
     }
 
