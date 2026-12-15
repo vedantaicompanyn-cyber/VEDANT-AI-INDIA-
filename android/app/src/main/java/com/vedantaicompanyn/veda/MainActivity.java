@@ -178,21 +178,26 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == GOOGLE_SIGN_IN_REQUEST) {
+            if (resultCode != RESULT_OK || data == null || isFinishing() || isDestroyed()) return;
             try {
                 GoogleSignInAccount account = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
-                String idToken = account.getIdToken();
+                String idToken = account == null ? null : account.getIdToken();
                 if (idToken == null) throw new IllegalStateException("Google ID token missing");
                 AuthCredential credential = GoogleAuthProvider.getCredential(idToken, null);
                 firebaseAuth.signInWithCredential(credential).addOnCompleteListener(this, task -> {
+                    if (isFinishing() || isDestroyed()) return;
                     if (task.isSuccessful()) {
-                        String token = org.json.JSONObject.quote(idToken);
-                        webView.evaluateJavascript("window.VEDAFirebaseNativeToken && window.VEDAFirebaseNativeToken(" + token + ")", null);
+                        if (webView != null) {
+                            String token = org.json.JSONObject.quote(idToken);
+                            webView.evaluateJavascript("window.VEDAFirebaseNativeToken && window.VEDAFirebaseNativeToken(" + token + ")", null);
+                        }
                     } else {
                         String reason = task.getException() == null ? "Unknown Firebase error" : task.getException().getClass().getSimpleName() + ": " + task.getException().getMessage();
                         Toast.makeText(this, "Firebase sign-in failed: " + reason, Toast.LENGTH_LONG).show();
                     }
                 });
             } catch (Exception e) {
+                if (isFinishing() || isDestroyed()) return;
                 String reason = e instanceof ApiException ? "Google status code " + ((ApiException) e).getStatusCode() : e.getClass().getSimpleName() + ": " + e.getMessage();
                 Toast.makeText(this, "Google sign-in error: " + reason, Toast.LENGTH_LONG).show();
             }
