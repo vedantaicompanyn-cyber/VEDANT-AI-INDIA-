@@ -60,6 +60,13 @@ public class MainActivity extends Activity {
     private Boolean pendingTorchState = null;
     private boolean torchPermissionRequestPending = false;
     private boolean bluetoothPermissionRequestPending = false;
+
+    private static boolean isTrustedAppOrigin(Uri uri) {
+        return uri != null
+                && "https".equalsIgnoreCase(uri.getScheme())
+                && APP_HOST.equalsIgnoreCase(uri.getHost())
+                && (uri.getPort() == -1 || uri.getPort() == 443);
+    }
     private final Runnable phoneControlSync = () -> {
         if (webView != null && !isFinishing() && !isDestroyed()) {
             webView.evaluateJavascript(
@@ -110,9 +117,7 @@ public class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 String scheme = uri.getScheme();
-                boolean trustedHttps = "https".equalsIgnoreCase(scheme)
-                        && APP_HOST.equalsIgnoreCase(uri.getHost());
-                if (trustedHttps) return false;
+                if (isTrustedAppOrigin(uri)) return false;
                 // External frames must not inherit access to VEDA's JavaScript bridge.
                 if (!request.isForMainFrame()) return true;
                 if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)
@@ -132,9 +137,7 @@ public class MainActivity extends Activity {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
                 completePendingFileChooser(null);
                 Uri pageUri = view == null || view.getUrl() == null ? null : Uri.parse(view.getUrl());
-                boolean trustedOrigin = pageUri != null
-                        && "https".equalsIgnoreCase(pageUri.getScheme())
-                        && APP_HOST.equalsIgnoreCase(pageUri.getHost());
+                boolean trustedOrigin = isTrustedAppOrigin(pageUri);
                 if (!trustedOrigin) {
                     try { filePathCallback.onReceiveValue(null); } catch (Exception ignored) { }
                     return true;
@@ -157,9 +160,7 @@ public class MainActivity extends Activity {
                         return;
                     }
                     Uri permissionOrigin = request.getOrigin();
-                    boolean trustedOrigin = permissionOrigin != null
-                            && "https".equalsIgnoreCase(permissionOrigin.getScheme())
-                            && APP_HOST.equalsIgnoreCase(permissionOrigin.getHost());
+                    boolean trustedOrigin = isTrustedAppOrigin(permissionOrigin);
                     if (!trustedOrigin) {
                         request.deny();
                         return;
