@@ -194,3 +194,8 @@ The native Android project is in `android/`. It loads the published VEDA web app
 ### Camera Vision — Pending request cancellation
 - Starting a new Vision question now cancels the previous in-flight Vision request. Closing Vision or sending VEDA to the background also aborts its pending request, rather than merely ignoring a late response.
 - Cancellation is scoped to Vision and does not cancel ordinary chat requests. Android debug APK build is triggered by the `app.js` commit; real-device behavior remains to be verified.
+
+
+### Voice Input — Native recognition session guard
+- Native Android speech recognition now assigns each start a session ID. Results and errors from a cancelled or superseded session are ignored, including callbacks already queued for the WebView.
+- Stopping recognition invalidates the active session. This prevents late native callbacks from being mistaken for a newer microphone request. Device-level behavior still needs testing.
