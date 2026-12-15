@@ -48,6 +48,7 @@ public class MainActivity extends Activity {
     private TextToSpeech textToSpeech;
     private SpeechRecognizer speechRecognizer;
     private String pendingRecognitionLanguage;
+    private long speechSessionId = 0;
     private boolean ttsReady = false;
     private static final int GOOGLE_SIGN_IN_REQUEST = 44;
     private FirebaseAuth firebaseAuth;
@@ -197,9 +198,9 @@ public class MainActivity extends Activity {
         }
         if (requestCode == 45) {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                startNativeRecognition(pendingRecognitionLanguage);
+                startNativeRecognition(pendingRecognitionLanguage, speechSessionId);
             } else {
-                notifyWebSpeechError("not-allowed");
+                notifyWebSpeechError("not-allowed", speechSessionId);
             }
             return;
         }
@@ -220,19 +221,21 @@ public class MainActivity extends Activity {
         }
     }
 
-    private void notifyWebSpeechResult(String value) {
-        if (webView != null) webView.post(() -> webView.evaluateJavascript(
-                "window.VEDANativeSpeechResult && window.VEDANativeSpeechResult(" + org.json.JSONObject.quote(value) + ")", null));
+    private void notifyWebSpeechResult(String value, long session) {
+        if (webView != null) webView.post(() -> {
+            if (session == speechSessionId) webView.evaluateJavascript("window.VEDANativeSpeechResult && window.VEDANativeSpeechResult(" + org.json.JSONObject.quote(value) + ")", null);
+        });
     }
 
-    private void notifyWebSpeechError(String error) {
-        if (webView != null) webView.post(() -> webView.evaluateJavascript(
-                "window.VEDANativeSpeechError && window.VEDANativeSpeechError(" + org.json.JSONObject.quote(error) + ")", null));
+    private void notifyWebSpeechError(String error, long session) {
+        if (webView != null) webView.post(() -> {
+            if (session == speechSessionId) webView.evaluateJavascript("window.VEDANativeSpeechError && window.VEDANativeSpeechError(" + org.json.JSONObject.quote(error) + ")", null);
+        });
     }
 
-    private void startNativeRecognition(String language) {
+    private void startNativeRecognition(String language, long session) {
         if (speechRecognizer == null) {
-            notifyWebSpeechError("unavailable");
+            notifyWebSpeechError("unavailable", session);
             return;
         }
         try {
@@ -244,16 +247,18 @@ public class MainActivity extends Activity {
                 @Override public void onBufferReceived(byte[] buffer) { }
                 @Override public void onEndOfSpeech() { }
                 @Override public void onError(int error) {
+                    if (session != speechSessionId) return;
                     String code = error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ? "not-allowed"
                             : error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "no-speech"
                             : error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ? "network"
                             : "recognition-failed";
-                    notifyWebSpeechError(code);
+                    notifyWebSpeechError(code, session);
                 }
                 @Override public void onResults(Bundle results) {
+                    if (session != speechSessionId) return;
                     java.util.ArrayList<String> matches = results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    if (matches != null && !matches.isEmpty() && matches.get(0) != null) notifyWebSpeechResult(matches.get(0));
-                    else notifyWebSpeechError("no-speech");
+                    if (matches != null && !matches.isEmpty() && matches.get(0) != null) notifyWebSpeechResult(matches.get(0), session);
+                    else notifyWebSpeechError("no-speech", session);
                 }
                 @Override public void onPartialResults(Bundle partialResults) { }
                 @Override public void onEvent(int eventType, Bundle params) { }
@@ -348,17 +353,19 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void startSpeechRecognition(String language) {
             runOnUiThread(() -> {
+                final long session = ++speechSessionId;
                 pendingRecognitionLanguage = language;
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 45);
                     return;
                 }
-                startNativeRecognition(language);
+                startNativeRecognition(language, session);
             });
         }
 
         @JavascriptInterface public void stopSpeechRecognition() {
             runOnUiThread(() -> {
+                speechSessionId++;
                 if (speechRecognizer != null) {
                     try { speechRecognizer.cancel(); } catch (Exception ignored) { }
                 }
