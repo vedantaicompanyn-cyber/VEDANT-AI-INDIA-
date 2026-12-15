@@ -259,10 +259,10 @@ public class MainActivity extends Activity {
         }
         if (requestCode == 46) {
             bluetoothPermissionRequestPending = false;
-            if (webView != null) webView.postDelayed(() -> {
-                if (webView != null) webView.evaluateJavascript(
-                        "window.VEDASyncPhoneControls && window.VEDASyncPhoneControls()", null);
-            }, 300);
+            if (webView != null && !isFinishing() && !isDestroyed()) {
+                webView.removeCallbacks(phoneControlSync);
+                webView.postDelayed(phoneControlSync, 300);
+            }
             return;
         }
         if (requestCode == 41) {
@@ -611,6 +611,8 @@ public class MainActivity extends Activity {
         speechSessionId++;
         pendingRecognitionSessionId = speechSessionId;
         pendingSpeech = null;
+        pendingTorchState = null;
+        bluetoothPermissionRequestPending = false;
         if (pendingWebPermission != null) {
             try { pendingWebPermission.deny(); } catch (Exception ignored) { }
             pendingWebPermission = null;
