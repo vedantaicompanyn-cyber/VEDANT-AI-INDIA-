@@ -324,3 +324,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - WebView camera/microphone permission requests are now accepted only from the app's trusted HTTPS GitHub Pages host. Requests from other origins are denied before Android runtime permissions are considered.
 - This is a defense-in-depth check; the existing resource allowlist and runtime permission checks remain in place.
 - Android Build #126 validates compilation. Camera/microphone behavior should still be checked on a real device.
+
+## Android Security — Trusted-origin file picker
+
+- The Android file picker now opens only when the WebView's current page uses HTTPS and the exact trusted VEDA host. File-picker requests from other or malformed origins are completed as cancelled without launching the system picker.
+- Existing single-completion cleanup remains in place for accepted requests, picker failures, cancellation, and Activity teardown.
+- Android Build #127 validates compilation; file selection and origin handling still require real-device verification.
