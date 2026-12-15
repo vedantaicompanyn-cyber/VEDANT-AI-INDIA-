@@ -840,7 +840,7 @@ $('#sheetBody').addEventListener('click', async e => {
     finally { btn.disabled = false; btn.innerHTML = '<i data-lucide="sparkles"></i>Analyze &amp; Reply'; icons(); }
     return;
   }
-  const app = e.target.closest('[data-app]'); if (app) { const name = app.dataset.app; closeAll(); if (!androidBridge || typeof androidBridge.launchApp !== 'function') { toast('Open App needs the VEDA Android app'); return; } const ok = androidBridge.launchApp(name); toast(ok ? 'Opening ' + name : name + ' is not installed or could not be opened'); return; }
+  const app = e.target.closest('[data-app]'); if (app) { const name = app.dataset.app; closeAll(); if (!androidBridge || typeof androidBridge.launchApp !== 'function') { toast('Open App needs the VEDA Android app'); return; } const requested = androidBridge.launchApp(name); toast(requested ? 'Trying to open ' + name + '…' : name + ' is not supported by this launcher'); return; }
   if (e.target.closest('#waDraft')) {
     const btn = e.target.closest('#waDraft'), box = $('#waMsg'); btn.disabled = true;
     try { box.value = await ask(`Rewrite this as a clear, natural WhatsApp message. Keep the original meaning and match the current persona's tone. Output only the message: ${box.value}`, { source: 'voice', noHistory: true }); }
