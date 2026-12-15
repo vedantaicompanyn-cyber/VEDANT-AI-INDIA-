@@ -229,7 +229,11 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     if (frameId !== null) cancelAnimationFrame(frameId);
     frameId = null;
-  } else startFrame();
+    stopClock();
+  } else {
+    startFrame();
+    startClock();
+  }
 });
 function draw() {
   const W = 520, c = W / 2, [r, g, b] = S.rgb; cx.clearRect(0, 0, W, W);
@@ -958,11 +962,20 @@ function applyName() {
 
 /* ---------- boot ---------- */
 function clock() { const d = new Date(); $('#clock').textContent = (d.getHours() % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0'); }
+let clockTimer = null;
+function startClock() {
+  clock();
+  if (clockTimer === null && !document.hidden) clockTimer = setInterval(clock, 30000);
+}
+function stopClock() {
+  if (clockTimer !== null) clearInterval(clockTimer);
+  clockTimer = null;
+}
 function fit() { const p = $('#app'); if (innerWidth <= 440) { p.style.zoom = ''; return; } p.style.zoom = Math.min(1, (innerHeight - 40) / 844, (innerWidth - 24) / 390); }
 addEventListener('resize', fit);
 async function boot() {
   fit(); icons(); renderPersonaMenu(); setAccent(S.accent, false); $('#personaTxt').textContent = PERSONAS[S.persona].label;
-  $('#nameIn').value = S.name; $('#wakeIn').value = S.wake; applyName(); syncOrbOpts(); syncStatus(); setState('idle'); renderHist(); renderMem(); clock(); setInterval(clock, 30000);
+  $('#nameIn').value = S.name; $('#wakeIn').value = S.wake; applyName(); syncOrbOpts(); syncStatus(); setState('idle'); renderHist(); renderMem(); startClock();
   addMsg('ai', `Namaste, I'm ${S.name}. Ask me anything in Hindi, Bengali, English or Hinglish. Try “build a website for my café”.`);
   setupCloud();
   warmUp();
