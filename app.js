@@ -239,6 +239,8 @@ document.addEventListener('visibilitychange', () => {
       $('#visAns').textContent = 'Vision scan paused while VEDA is in the background. Tap a question or shutter to scan again.';
       $('#demoTag').textContent = 'DEMO SCENE';
     }
+    // Invalidate any camera permission request still awaiting a response.
+    visionSession++;
     // Release camera hardware when VEDA is backgrounded.
     if (stream) {
       stream.getTracks().forEach(track => track.stop());
@@ -878,20 +880,28 @@ $('#addMem').onclick = () => { if (MEM.length >= 20) return toast('Memory is ful
 $$('[data-htab]').forEach(b => b.onclick = () => { $$('[data-htab]').forEach(x => x.setAttribute('aria-selected', x === b)); $('#logsPane').hidden = b.dataset.htab !== 'logs'; $('#memPane').hidden = b.dataset.htab !== 'mem'; });
 
 /* ---------- camera vision (live with Gemini; demo scene when no camera) ---------- */
-let stream = null, visTimer, liveCam = false;
+let stream = null, visTimer, liveCam = false, visionSession = 0;
 function grabFrame(source, w, h) {
   const max = 900, k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
   c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
   return { mime: 'image/jpeg', data: c.toDataURL('image/jpeg', .8).split(',')[1] };
 }
 async function openVision() {
+  const session = ++visionSession;
   const ov = $('#vision'); ov.classList.add('show'); ov.setAttribute('aria-hidden', 'false'); $('#visAns').textContent = 'Starting camera…';
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const requestedStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    // The overlay may have closed or the app may have backgrounded while permission was pending.
+    if (session !== visionSession || !ov.classList.contains('show') || document.hidden) {
+      requestedStream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    stream = requestedStream;
     const v = $('#video'); v.srcObject = stream; v.hidden = false; $('#demoImg').hidden = true; liveCam = true;
     $('#demoTag').textContent = 'LIVE CAMERA'; $('#objTag').textContent = 'AI · Gemini'; $('#ret').classList.remove('scanning');
-    $$('#vision .det').forEach(d => d.classList.remove('on')); $('#visAns').textContent = 'Point at something and tap a question, or press the shutter.';
+    $('#vision .det').forEach(d => d.classList.remove('on')); $('#visAns').textContent = 'Point at something and tap a question, or press the shutter.';
   } catch (e) {
+    if (session !== visionSession || !ov.classList.contains('show') || document.hidden) return;
     liveCam = false; $('#demoImg').hidden = false; $('#video').hidden = true; $('#demoTag').textContent = 'DEMO SCENE'; $('#objTag').textContent = 'AI · Demo'; scanVision();
   }
 }
@@ -913,7 +923,7 @@ async function askVision(key) {
 }
 $$('[data-vq]').forEach(b => b.onclick = () => askVision(b.dataset.vq));
 $('#shutter').onclick = () => liveCam ? askVision('look') : scanVision();
-function closeOverlay(id) { const ov = $('#' + id); ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true'); if (id === 'vision') { clearTimeout(visTimer); $('#ret').classList.remove('scanning'); if (stream) { stream.getTracks().forEach(tr => tr.stop()); stream = null; liveCam = false; } } }
+function closeOverlay(id) { const ov = $('#' + id); ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true'); if (id === 'vision') { visionSession++; clearTimeout(visTimer); $('#ret').classList.remove('scanning'); if (stream) { stream.getTracks().forEach(tr => tr.stop()); stream = null; liveCam = false; } } }
 $$('[data-close]').forEach(b => b.onclick = () => closeOverlay(b.dataset.close));
 $('#visionBtn').onclick = openVision;
 
