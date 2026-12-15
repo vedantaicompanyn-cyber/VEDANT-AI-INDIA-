@@ -87,8 +87,18 @@ public class MainActivity extends Activity {
         webView.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
-                if ("https".equals(uri.getScheme()) && APP_HOST.equals(uri.getHost())) return false;
-                startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                String scheme = uri.getScheme();
+                if ("https".equals(scheme) && APP_HOST.equals(uri.getHost())) return false;
+                if (!"https".equals(scheme) && !"http".equals(scheme)
+                        && !"tel".equals(scheme) && !"mailto".equals(scheme)) {
+                    Toast.makeText(MainActivity.this, "Unsupported link type", Toast.LENGTH_SHORT).show();
+                    return true;
+                }
+                try {
+                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "No app available to open this link", Toast.LENGTH_SHORT).show();
+                }
                 return true;
             }
         });
