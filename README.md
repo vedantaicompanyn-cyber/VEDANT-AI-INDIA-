@@ -157,3 +157,8 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - Camera Vision now cancels a pending demo-scene scan when the app moves to the background and shows a paused message instead of allowing delayed scan UI updates.
 - Closing the Vision overlay also clears its pending scan timer and scanning indicator; camera stream cleanup remains in place.
 - Android debug APK build status: queued/in progress after this commit. Real-device behavior remains to be verified.
+
+
+### Core Stability — Build #93
+- Camera Vision now validates the permission-request session after the camera prompt resolves. If the overlay was closed or VEDA moved to the background while permission was pending, any late camera stream is immediately stopped instead of being attached to a hidden screen.
+- Closing Vision or backgrounding the app invalidates pending camera requests. Android debug APK build status: triggered by the app.js commit; real-device permission-race behavior remains to be verified.
