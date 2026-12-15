@@ -152,3 +152,8 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - Added a 60-second timeout and cancellation for pending Gemini Cloud TTS requests.
 - Pending speech output is cancelled when VEDA goes into the background, when a new voice input starts, or when the conversation is cancelled; intentional cancellation does not show a TTS error toast.
 - Android debug APK build status: queued/in progress after this commit. Real-device speech playback still requires verification.
+
+### Core Stability — Build #92
+- Camera Vision now cancels a pending demo-scene scan when the app moves to the background and shows a paused message instead of allowing delayed scan UI updates.
+- Closing the Vision overlay also clears its pending scan timer and scanning indicator; camera stream cleanup remains in place.
+- Android debug APK build status: queued/in progress after this commit. Real-device behavior remains to be verified.
