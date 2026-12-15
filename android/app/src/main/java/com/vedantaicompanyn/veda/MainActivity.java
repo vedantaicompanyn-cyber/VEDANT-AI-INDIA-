@@ -110,9 +110,13 @@ public class MainActivity extends Activity {
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 String scheme = uri.getScheme();
-                if ("https".equals(scheme) && APP_HOST.equals(uri.getHost())) return false;
-                if (!"https".equals(scheme) && !"http".equals(scheme)
-                        && !"tel".equals(scheme) && !"mailto".equals(scheme)) {
+                boolean trustedHttps = "https".equalsIgnoreCase(scheme)
+                        && APP_HOST.equalsIgnoreCase(uri.getHost());
+                if (trustedHttps) return false;
+                // External frames must not inherit access to VEDA's JavaScript bridge.
+                if (!request.isForMainFrame()) return true;
+                if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)
+                        && !"tel".equalsIgnoreCase(scheme) && !"mailto".equalsIgnoreCase(scheme)) {
                     Toast.makeText(MainActivity.this, "Unsupported link type", Toast.LENGTH_SHORT).show();
                     return true;
                 }
