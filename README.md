@@ -348,3 +348,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - Android WebView now enables Chromium Safe Browsing on Android 8.0 (API 26) and newer, while retaining compatibility with the app's minimum Android version.
 - This adds protection against known unsafe web content; it does not replace HTTPS-only app hosting, origin checks, or user caution.
 - Android Build #130 validates compilation. Safe Browsing behavior and all app flows still need real-device verification.
+
+## Android Security — External WebView frame restriction
+
+- WebView now blocks navigation of non-trusted subframes, preventing external iframe content from using the VEDA page's native JavaScript bridge.
+- Trusted HTTPS VEDA-host frames continue to load. External top-level links continue to open through Android's supported link handling.
+- Android Build #131 validates compilation. Check app-builder previews and any embedded third-party content on a real device because external frames are intentionally restricted.
