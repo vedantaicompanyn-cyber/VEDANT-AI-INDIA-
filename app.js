@@ -500,34 +500,47 @@ function startListening() {
 }
 /* ---------- safe, explicit device automation ---------- */
 function runDeviceAutomation(raw) {
-  const text = String(raw || '').trim();
+  const original = String(raw || '').trim();
+  if (!original) return null;
+  // Normalize common Hindi voice-recognition spellings before matching.
+  const text = original.toLowerCase()
+    .replace(/यूट्यूब|यु ट्यूब/g, 'youtube')
+    .replace(/व्हाट्सऐप|व्हाट्सएप/g, 'whatsapp')
+    .replace(/स्पॉटिफाई|स्पॉटिफ़ाई/g, 'spotify')
+    .replace(/गूगल मैप्स|मैप्स/g, 'maps')
+    .replace(/खोल दीजिए|खोलिए|खोल दो|खोलो|खोलना/g, 'kholo')
+    .replace(/चला दीजिए|चलाइए|चलाओ|बजाओ/g, 'chalao')
+    .replace(/खोजो|ढूंढो|ढूँढो|सर्च करो|search कर दो/g, 'search');
   const appNames = {
     youtube: 'YouTube', whatsapp: 'WhatsApp', spotify: 'Spotify', maps: 'Maps',
     chrome: 'Chrome', gmail: 'Gmail', camera: 'Camera', photos: 'Photos',
     phone: 'Phone', messages: 'Messages', settings: 'Settings', 'play store': 'Play Store'
   };
-  let m = text.match(/^(?:open|launch)\s+(youtube|whatsapp|spotify|maps|chrome|gmail|camera|photos|phone|messages|settings|play store)\s*$/i)
-    || text.match(/^(youtube|whatsapp|spotify|maps|chrome|gmail|camera|photos|phone|messages|settings|play store)\s+(?:kholo|khol do|open karo)$/i);
+  const appPattern = 'youtube|whatsapp|spotify|maps|chrome|gmail|camera|photos|phone|messages|settings|play store';
+  let m = text.match(new RegExp('^(?:open|launch)\\s+(' + appPattern + ')\\s*$', 'i'))
+    || text.match(new RegExp('^(' + appPattern + ')\\s+(?:kholo|khol do|open karo|open)\\s*$', 'i'))
+    || text.match(new RegExp('^(?:please\\s+)?(' + appPattern + ')\\s+(?:app\\s+)?(?:kholo|khol do)\\s*$', 'i'));
   if (m) {
     const app = appNames[m[1].toLowerCase()];
-    if (!androidBridge || typeof androidBridge.launchApp !== 'function') return 'यह automation चलाने के लिए VEDA Android app चाहिए।';
+    if (!androidBridge || typeof androidBridge.launchApp !== 'function') return 'यह सुविधा चलाने के लिए VEDA Android APK खोलें।';
     const ok = androidBridge.launchApp(app);
-    return ok ? app + ' खोल रहा हूँ।' : app + ' फोन में नहीं मिला या खुल नहीं पाया।';
+    return ok ? app + ' खोल रहा हूँ।' : app + ' फोन में इंस्टॉल नहीं है या खुल नहीं पाया।';
   }
-  m = text.match(/^(?:play|search and play|chalao|bajao)\s+(.+)$/i)
-    || text.match(/^(?:gana|gaana)\s+(.+?)\s+(?:chalao|bajao)$/i)
-    || text.match(/^(?:गाना|गाना बजाओ)\s+(.+)$/u);
+  m = text.match(/^(?:youtube\\s+(?:par|mein)\\s+)?(.+?)\\s+(?:youtube\\s+)?(?:search|search karo|dhoondo|find)\\s*$/i)
+    || text.match(/^(?:play|search and play|chalao|bajao)\\s+(.+)$/i)
+    || text.match(/^(?:gana|gaana)\\s+(.+?)\\s+(?:chalao|bajao)$/i)
+    || text.match(/^(?:गाना|गाना बजाओ)\\s+(.+)$/u);
   if (m) {
     const song = m[1].trim();
-    if (!song || song.length > 120) return 'गाने का नाम थोड़ा छोटा करके बताइए।';
-    if (!androidBridge || typeof androidBridge.openYoutubeSearch !== 'function') return 'YouTube song search के लिए VEDA का नया Android update चाहिए।';
+    if (!song || song.length > 120) return 'गाने या वीडियो का नाम थोड़ा छोटा करके बताइए।';
+    if (!androidBridge || typeof androidBridge.openYoutubeSearch !== 'function') return 'YouTube search के लिए VEDA Android APK का नया update चाहिए।';
     const ok = androidBridge.openYoutubeSearch(song);
-    return ok ? 'YouTube पर “' + song + '” खोज रहा हूँ। गाना चुनकर Play दबाएँ।' : 'YouTube नहीं खुल पाया।';
+    return ok ? 'YouTube पर “' + song + '” खोज रहा हूँ। वीडियो चुनें और Play दबाएँ।' : 'YouTube नहीं खुल पाया।';
   }
-  m = text.match(/^(?:whatsapp\s+par\s+)?(\+?\d{10,15})\s+ko\s+message\s+bhejo\s+([\s\S]+)$/i)
-    || text.match(/^(?:send|bhejo)\s+(?:a\s+)?(?:whatsapp\s+)?message\s+(?:to\s+)?(\+?\d{10,15})\s+(?:saying\s+|that\s+|:\s*)?([\s\S]+)$/i);
+  m = text.match(/^(?:whatsapp\\s+par\\s+)?(\\+?\\d{10,15})\\s+ko\\s+message\\s+bhejo\\s+([\\s\\S]+)$/i)
+    || text.match(/^(?:send|bhejo)\\s+(?:a\\s+)?(?:whatsapp\\s+)?message\\s+(?:to\\s+)?(\\+?\\d{10,15})\\s+(?:saying\\s+|that\\s+|:\\s*)?([\\s\\S]+)$/i);
   if (m) {
-    const number = m[1].replace(/\D/g, ''), message = m[2].trim();
+    const number = m[1].replace(/\\D/g, ''), message = m[2].trim();
     if (number.length < 10 || number.length > 15 || !message) return 'सही country code वाला नंबर और message दें।';
     window.location.href = 'https://wa.me/' + number + '?text=' + encodeURIComponent(message);
     return 'WhatsApp में message तैयार कर रहा हूँ। भेजने से पहले message जाँचकर Send दबाएँ।';
