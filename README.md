@@ -354,3 +354,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - WebView now blocks navigation of non-trusted subframes, preventing external iframe content from using the VEDA page's native JavaScript bridge.
 - Trusted HTTPS VEDA-host frames continue to load. External top-level links continue to open through Android's supported link handling.
 - Android Build #131 validates compilation. Check app-builder previews and any embedded third-party content on a real device because external frames are intentionally restricted.
+
+## Android Security — Exact trusted HTTPS origin
+
+- Navigation, file-picker access, and WebView camera/microphone permissions now share one trusted-origin check: HTTPS, the exact VEDA GitHub Pages host, and the default HTTPS port (443).
+- Requests using a non-standard port on the same hostname are not treated as the trusted app origin. Normal GitHub Pages URLs continue to use the default HTTPS port.
+- Android Build #132 validates compilation; file uploads, camera, microphone, and navigation still need device-level checks.
