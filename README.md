@@ -232,3 +232,8 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - When VEDA is backgrounded during an in-flight voice response, the voice conversation session is invalidated as well as stopping active speech playback.
 - A late AI response from the previous voice session is ignored, preventing stale text or speech from restarting after the app is backgrounded.
 - This is a lifecycle safeguard; actual voice behavior still requires device testing.
+
+## Core Stability — Background chat cancellation
+
+- Standard chat and build requests now use an abort controller. If VEDA is backgrounded while one is pending, the request is cancelled and the typing indicator is removed without showing a misleading network error.
+- The chat controller is cleared after completion so a later request can start normally. Multi-agent workflows are unchanged by this safeguard.
