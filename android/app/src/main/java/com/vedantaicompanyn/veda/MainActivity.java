@@ -49,6 +49,7 @@ public class MainActivity extends Activity {
     private SpeechRecognizer speechRecognizer;
     private String pendingRecognitionLanguage;
     private long speechSessionId = 0;
+    private long pendingRecognitionSessionId = 0;
     private boolean ttsReady = false;
     private static final int GOOGLE_SIGN_IN_REQUEST = 44;
     private FirebaseAuth firebaseAuth;
@@ -197,10 +198,12 @@ public class MainActivity extends Activity {
             return;
         }
         if (requestCode == 45) {
+            final long session = pendingRecognitionSessionId;
+            if (session != speechSessionId) return;
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                startNativeRecognition(pendingRecognitionLanguage, speechSessionId);
+                startNativeRecognition(pendingRecognitionLanguage, session);
             } else {
-                notifyWebSpeechError("not-allowed", speechSessionId);
+                notifyWebSpeechError("not-allowed", session);
             }
             return;
         }
@@ -271,7 +274,7 @@ public class MainActivity extends Activity {
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
             speechRecognizer.startListening(intent);
         } catch (Exception e) {
-            notifyWebSpeechError("unavailable");
+            notifyWebSpeechError("unavailable", session);
         }
     }
 
@@ -354,6 +357,7 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void startSpeechRecognition(String language) {
             runOnUiThread(() -> {
                 final long session = ++speechSessionId;
+                pendingRecognitionSessionId = session;
                 pendingRecognitionLanguage = language;
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 45);
