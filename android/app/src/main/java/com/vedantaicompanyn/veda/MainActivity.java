@@ -435,6 +435,25 @@ public class MainActivity extends Activity {
             } catch (Exception e) { return false; }
         }
 
+
+        @JavascriptInterface public boolean openYoutubeSearch(String query) {
+            String q = query == null ? "" : query.trim();
+            if (q.isEmpty() || q.length() > 120) return false;
+            try {
+                Uri uri = Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(q));
+                Intent intent = new Intent(Intent.ACTION_VIEW, uri);
+                intent.setPackage("com.google.android.youtube");
+                runOnUiThread(() -> {
+                    try { startActivity(intent); }
+                    catch (Exception e) {
+                        try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); }
+                        catch (Exception ignored) { Toast.makeText(MainActivity.this, "YouTube unavailable", Toast.LENGTH_SHORT).show(); }
+                    }
+                });
+                return true;
+            } catch (Exception e) { return false; }
+        }
+
         @JavascriptInterface public boolean isWhatsAppNotificationAccessEnabled() {
             String enabled = Settings.Secure.getString(getContentResolver(), "enabled_notification_listeners");
             return enabled != null && enabled.contains(getPackageName() + "/" + WhatsAppNotificationListener.class.getName());
