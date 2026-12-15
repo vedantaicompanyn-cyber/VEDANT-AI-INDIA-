@@ -231,6 +231,14 @@ document.addEventListener('visibilitychange', () => {
     frameId = null;
     stopClock();
     stopSpeechOutput();
+    // Cancel any demo scan so its delayed UI updates do not run in the background.
+    clearTimeout(visTimer);
+    const visionOverlay = $('#vision');
+    if (visionOverlay && visionOverlay.classList.contains('show') && !stream) {
+      $('#ret').classList.remove('scanning');
+      $('#visAns').textContent = 'Vision scan paused while VEDA is in the background. Tap a question or shutter to scan again.';
+      $('#demoTag').textContent = 'DEMO SCENE';
+    }
     // Release camera hardware when VEDA is backgrounded.
     if (stream) {
       stream.getTracks().forEach(track => track.stop());
@@ -905,7 +913,7 @@ async function askVision(key) {
 }
 $$('[data-vq]').forEach(b => b.onclick = () => askVision(b.dataset.vq));
 $('#shutter').onclick = () => liveCam ? askVision('look') : scanVision();
-function closeOverlay(id) { const ov = $('#' + id); ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true'); if (id === 'vision' && stream) { stream.getTracks().forEach(tr => tr.stop()); stream = null; liveCam = false; } }
+function closeOverlay(id) { const ov = $('#' + id); ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true'); if (id === 'vision') { clearTimeout(visTimer); $('#ret').classList.remove('scanning'); if (stream) { stream.getTracks().forEach(tr => tr.stop()); stream = null; liveCam = false; } } }
 $$('[data-close]').forEach(b => b.onclick = () => closeOverlay(b.dataset.close));
 $('#visionBtn').onclick = openVision;
 
