@@ -1,5 +1,4 @@
 'use strict';
-/* JARVIS v3 interface integration: neural radar overlay is styled in styles.css and mounted in index.html. */
 /* VEDA — frontend. Chat, voice, vision and the live builder talk to the backend (/api/chat).
    Phone control, WhatsApp/Instagram agents, biometric lock and screen capture of other apps
    are previews: they need a native app and are labelled as such in the UI. */
@@ -38,19 +37,7 @@ if (!PERSONAS[S.persona]) S.persona = 'jarvis';
 const savePrefs = () => store.set('prefs', Object.fromEntries(Object.keys(DEFAULTS).map(k => [k, S[k]])));
 
 let MEM = store.get('mem', []);       // [{tag,text,ts}]
-let HIST = store.get('hist', []);
-let DEL = store.get('del', {});       // tombstones {id: ts} so Forget/Clear also reaches other devices
-function markDeleted(ids) {
-  const now = Date.now(); ids.filter(Boolean).forEach(id => { DEL[id] = now; });
-  const keys = Object.keys(DEL).sort((a, b) => DEL[b] - DEL[a]).slice(0, 300), next = {}; keys.forEach(k => { next[k] = DEL[k]; });
-  DEL = next; store.set('del', DEL);
-}
-const honorific = () => (S.persona === 'jarvis' ? ', sir.' : '.');
-function sandboxHtml(html) {
-  // AI-built pages must not see the Android bridge. Best effort: hide it before the page's own scripts run.
-  const guard = '<script>try{delete window.VEDAAndroid}catch(e){}try{window.VEDAAndroid=undefined}catch(e){}<\/script>';
-  return /<head[^>]*>/i.test(html) ? html.replace(/<head[^>]*>/i, m => m + guard) : guard + html;
-}     // [{k,t,s,ts}]
+let HIST = store.get('hist', []);     // [{k,t,s,ts}]
 const convo = [];                     // chat context sent to the server
 let inFlight = false;
 
@@ -65,7 +52,7 @@ const FIREBASE_CONFIG = {
   appId: "1:73980822768:web:bb95939f8da18c7113ae35",
   measurementId: "G-HV2R8TG4JR"
 };
-let cloudAuth = null, cloudDb = null, cloudUser = null, cloudReady = false, cloudBusy = false, cloudDirty = false;
+let cloudAuth = null, cloudDb = null, cloudUser = null, cloudReady = false, cloudBusy = false;
 function cloudStatus(message) { const el = $('#cloudStatus'); if (el) el.textContent = message; }
 function makeId() { return (window.crypto && crypto.randomUUID) ? crypto.randomUUID() : 'veda-' + Date.now() + '-' + Math.random().toString(36).slice(2); }
 async function replaceCloudCollection(name, items) {
@@ -79,17 +66,12 @@ async function replaceCloudCollection(name, items) {
 }
 async function persistCloud() {
   if (S.engine === 'shield') return;
-  if (!cloudUser || !cloudReady) return;
-  if (cloudBusy) { cloudDirty = true; return; }   // never drop an edit made during a sync
-  cloudBusy = true; cloudDirty = false;
+  if (!cloudUser || !cloudReady || cloudBusy) return;
+  cloudBusy = true;
   try {
     await Promise.all([replaceCloudCollection('memories', MEM), replaceCloudCollection('history', HIST)]);
   } catch (e) { console.warn('VEDA cloud sync:', e); cloudStatus('Sync paused. Check your connection and Firestore rules.'); }
-  try {
-    const ids = Object.keys(DEL);
-    if (ids.length) { const col = cloudDb.collection('users').doc(cloudUser.uid).collection('deleted'), b = cloudDb.batch(); ids.forEach(id => b.set(col.doc(id), { ts: DEL[id] })); await b.commit(); }
-  } catch (e) { console.warn('VEDA tombstones:', e); }
-  finally { cloudBusy = false; if (cloudDirty) { cloudDirty = false; persistCloud(); } }
+  finally { cloudBusy = false; }
 }
 async function loadCloudData(user) {
   cloudReady = false;
@@ -99,13 +81,12 @@ async function loadCloudData(user) {
   const [memSnap, histSnap] = await Promise.all([base.collection('memories').get(), base.collection('history').get()]);
   const remoteMem = memSnap.docs.map(d => Object.assign({ id: d.id }, d.data()));
   const remoteHist = histSnap.docs.map(d => Object.assign({ id: d.id }, d.data()));
-  try { const dSnap = await base.collection('deleted').get(); dSnap.docs.forEach(d => { const ts = Number(d.data().ts || 0); if (ts > Number(DEL[d.id] || 0)) DEL[d.id] = ts; }); store.set('del', DEL); } catch (e) { console.warn('VEDA tombstones read:', e); }
   MEM.forEach(x => { if (!x.id) x.id = makeId(); });
   HIST.forEach(x => { if (!x.id) x.id = makeId(); });
   const merge = (local, remote) => {
     const map = new Map();
     [...remote, ...local].forEach(x => { const old = map.get(x.id); if (!old || Number(x.ts || 0) >= Number(old.ts || 0)) map.set(x.id, x); });
-    return [...map.values()].filter(x => !(DEL[x.id] >= Number(x.ts || 0))).sort((a,b) => Number(b.ts || 0) - Number(a.ts || 0));
+    return [...map.values()].sort((a,b) => Number(b.ts || 0) - Number(a.ts || 0));
   };
   MEM = merge(MEM, remoteMem).slice(0,20);
   HIST = merge(HIST, remoteHist).slice(0,100);
@@ -227,19 +208,6 @@ function setState(s) {
   S.state = s; orb.classList.remove('idle', 'listening', 'thinking', 'speaking'); orb.classList.add(s);
   $('#stateTxt').textContent = LABEL[s](); $('#micBtn').classList.toggle('live', s === 'listening');
   $('#micBtn').setAttribute('aria-label', s === 'listening' ? 'Stop listening' : 'Activate voice');
-  // Reuse the existing Dynamic Island for real assistant activity, not a timed preview.
-  if (typeof island !== 'undefined' && !taskActive) {
-    island.classList.remove('stopped', 'done');
-    if (s === 'idle') {
-      island.classList.remove('show', 'activity');
-    } else {
-      island.classList.add('show', 'activity');
-      $('#iTxt').textContent = s === 'listening' ? 'Listening…' : s === 'thinking' ? 'Thinking…' : 'Speaking…';
-      $('#iBar').style.transition = 'width .35s ease';
-      $('#iBar').style.width = s === 'listening' ? '28%' : s === 'thinking' ? '62%' : '88%';
-      $('#iSteps').innerHTML = '';
-    }
-  }
 }
 function frame() {
   t += 1 / 60; let tg;
@@ -353,7 +321,7 @@ async function ask(text, opt = {}) {
   const codeMemory = MEM.find(m => m.tag === 'Code' && typeof m.text === 'string');
   const savedCode = codeMemory && codeMemory.text.match(/remember is\s+([^.!?]+)/i);
   if (isCodeQuestion && savedCode) {
-    const reply = 'The code you asked me to remember is ' + savedCode[1].trim() + honorific();
+    const reply = 'The code you asked me to remember is ' + savedCode[1].trim() + ', sir.';
     if (!opt.noHistory) { convo.push({ role: 'user', content: text.slice(0, 2000) }, { role: 'model', content: reply }); while (convo.length > 24) convo.shift(); }
     return reply;
   }
@@ -363,14 +331,14 @@ async function ask(text, opt = {}) {
   if (isPreferenceQuestion && savedPreference) {
     const language = savedPreference[1].trim();
     const reply = /[\u0900-\u097F]|\b(meri|kya|hai)\b/i.test(text)
-      ? 'Aapko ' + language + ' mein baat karna pasand hai' + honorific()
-      : 'Your preferred language is ' + language + honorific();
+      ? 'Aapko ' + language + ' mein baat karna pasand hai, sir.'
+      : 'Your preferred language is ' + language + ', sir.';
     if (!opt.noHistory) { convo.push({ role: 'user', content: text.slice(0, 2000) }, { role: 'model', content: reply }); while (convo.length > 24) convo.shift(); }
     return reply;
   }
   if (isPreferenceQuestion && !savedPreference) {
     // Do not reconstruct a preference after the user has removed its Smart Memory card.
-    const reply = "I don't have a saved language preference right now" + honorific();
+    const reply = "I don't have a saved language preference right now, sir.";
     if (!opt.noHistory) { convo.push({ role: 'user', content: text.slice(0, 2000) }, { role: 'model', content: reply }); while (convo.length > 24) convo.shift(); }
     return reply;
   }
@@ -380,8 +348,8 @@ async function ask(text, opt = {}) {
   if (isNameQuestion && savedName) {
     const userName = savedName[1].trim();
     const reply = /[\u0900-\u097F]|\b(mera|naam|kya|batao)\b/i.test(text)
-      ? 'Aapka naam ' + userName + ' hai' + honorific()
-      : 'Your name is ' + userName + honorific();
+      ? 'Aapka naam ' + userName + ' hai, sir.'
+      : 'Your name is ' + userName + ', sir.';
     if (!opt.noHistory) {
       convo.push({ role: 'user', content: text.slice(0, 2000) }, { role: 'model', content: reply });
       while (convo.length > 24) convo.shift();
@@ -460,29 +428,9 @@ async function speak(text, force) {
     return;
   } catch (e) {
     if (activeGeminiAudio) { try { activeGeminiAudio.pause(); } catch (x) {} activeGeminiAudio = null; }
-    // Keep VEDA audible when the cloud TTS endpoint is temporarily unavailable.
-    // Prefer the native Android engine, then browser speech as a last resort.
-    try {
-      if (window.VEDAAndroid && typeof window.VEDAAndroid.speakText === 'function') {
-        window.VEDAAndroid.speakText(clean, language, S.pitch || 1, S.speed || 1, S.whisper ? 0.25 : 1);
-        toast('Using device voice · cloud voice unavailable');
-        return;
-      }
-    } catch (nativeError) { console.warn('VEDA native TTS fallback:', nativeError); }
-    try {
-      if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
-        const utterance = new SpeechSynthesisUtterance(clean);
-        utterance.lang = language;
-        utterance.pitch = Math.max(0.5, Math.min(2, Number(S.pitch) || 1));
-        utterance.rate = Math.max(0.5, Math.min(2, Number(S.speed) || 1));
-        utterance.volume = S.whisper ? 0.25 : 1;
-        speechSynthesis.cancel();
-        speechSynthesis.speak(utterance);
-        toast('Using browser voice · cloud voice unavailable');
-        return;
-      }
-    } catch (browserError) { console.warn('VEDA browser TTS fallback:', browserError); }
-    toast('Voice unavailable · check device speech settings');
+    // Cloud voice is the selected output engine. Never silently fall back to
+    // Android/browser TTS, which ignores the Gemini male/female voice choice.
+    toast('Gemini Cloud TTS unavailable · check server/model');
     return;
   }
 }
@@ -584,10 +532,10 @@ $('#settingsBtn').onclick = openDrawer; $('#closeDrawer').onclick = closeAll; sc
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeAll(); closeOverlay('vision'); closeOverlay('screenread'); } });
 
 /* ---------- dynamic island (preview tasks) ---------- */
-const island = $('#island'); let taskTimers = [], taskActive = false;
+const island = $('#island'); let taskTimers = [];
 function runTask(label, steps, doneMsg) {
-  taskTimers.forEach(clearTimeout); taskTimers = []; taskActive = true;
-  island.classList.remove('stopped', 'done', 'expanded', 'activity');
+  taskTimers.forEach(clearTimeout); taskTimers = [];
+  island.classList.remove('stopped', 'done', 'expanded');
   $('#iTxt').textContent = label; $('#iBar').style.transition = 'none'; $('#iBar').style.width = '0';
   $('#iSteps').innerHTML = steps.map(s => `<li><i data-lucide="circle-dashed"></i>${esc(s)}</li>`).join(''); icons();
   island.classList.add('show');
@@ -597,10 +545,10 @@ function runTask(label, steps, doneMsg) {
     const li = $$('#iSteps li')[i]; if (!li) return;
     li.classList.add('ok'); li.innerHTML = `<i data-lucide="circle-check"></i>${esc(steps[i])}`; icons();
   }, per * (i + 1) - 200)));
-  taskTimers.push(setTimeout(() => { island.classList.add('done'); $('#iTxt').textContent = doneMsg; toast(doneMsg); taskActive = false; }, dur + 100));
+  taskTimers.push(setTimeout(() => { island.classList.add('done'); $('#iTxt').textContent = doneMsg; toast(doneMsg); }, dur + 100));
   taskTimers.push(setTimeout(() => island.classList.remove('show'), dur + 2400));
 }
-$('#iStop').onclick = () => { if (S.state !== 'idle') { cancelConvo(); return; } taskTimers.forEach(clearTimeout); taskActive = false; island.classList.add('stopped'); island.classList.remove('activity'); $('#iTxt').textContent = 'Task stopped'; $('#iBar').style.transition = 'none'; setTimeout(() => island.classList.remove('show'), 1400); };
+$('#iStop').onclick = () => { taskTimers.forEach(clearTimeout); island.classList.add('stopped'); $('#iTxt').textContent = 'Task stopped'; $('#iBar').style.transition = 'none'; setTimeout(() => island.classList.remove('show'), 1400); };
 $('#iExpand').onclick = () => island.classList.toggle('expanded');
 
 /* ---------- chat ---------- */
@@ -647,21 +595,13 @@ async function sendChat(text, opt = {}) {
   if (inFlight) return; go('chat');
   if (!opt.retry) addMsg('user', text);
   applyMood(text); setLang(detectLang(text));
-  inFlight = true; setState('thinking'); $('#sendBtn').disabled = true;
+  inFlight = true; $('#sendBtn').disabled = true;
   const ty = document.createElement('div'); ty.className = 'msg ai'; ty.innerHTML = '<div class="bubble glass typing"><i></i><i></i><i></i></div>';
   msgs.appendChild(ty); msgs.scrollTop = msgs.scrollHeight;
   try {
-    if (typeof isAgentCmd === 'function' && isAgentCmd(text)) { ty.remove(); await runAutoAgent(text); return; }
     const build = isBuild(text);
-    const appBuild = build && /\b(app|application|mobile app|android app|expense tracker|todo app|to-do app)\b/i.test(text)
-      && !/\b(website|web site|webpage|web page|landing page|portfolio site)\b/i.test(text);
-    const mode = appBuild ? 'app' : build ? 'build'
-      : /\b(research|researcher|sources?|latest facts|current information|compare studies|web search|सर्च करके|रिसर्च)\b/i.test(text) ? 'research'
-      : /\b(study|teach me|explain step by step|notes|quiz|exam|flashcards|पढ़ाई|समझाओ|नोट्स|क्विज़)\b/i.test(text) ? 'study'
-      : /\b(code|coding|debug|bug|stack trace|program|function|javascript|python|java|refactor|review this code|कोड)\b/i.test(text) ? 'code'
-      : 'chat';
     if (build && S.engine === 'cloud' && typeof isMultiTask === 'function' && isMultiTask(text)) { ty.remove(); await runMultiAgent(text); return; }
-    const reply = await ask(text, { mode });
+    const reply = await ask(text, { mode: build ? 'build' : 'chat' });
     ty.remove();
     const html = build ? extractHtml(reply) : '';
     if (html) { addMsg('ai', reply.replace(/```[\s\S]*?(```|$)/g, '').trim() || 'Here is your build. Preview it below, or download the code.'); addBuilder(html, text); }
@@ -669,7 +609,7 @@ async function sendChat(text, opt = {}) {
     addHistory('chat', text, html ? 'Built a page: ' + text : reply);
   } catch (e) {
     ty.remove(); addMsg('ai', 'Connection issue: ' + friendlyError(e), { error: true, retry: text });
-  } finally { inFlight = false; setState('idle'); $('#sendBtn').disabled = !chatIn.value.trim(); }
+  } finally { inFlight = false; $('#sendBtn').disabled = !chatIn.value.trim(); }
 }
 
 function addBuilder(html, prompt) {
@@ -678,7 +618,7 @@ function addBuilder(html, prompt) {
   const d = document.createElement('div'); d.className = 'msg ai wide';
   d.innerHTML = `<div class="builder glass"><div class="b-head"><span class="b-title"><i data-lucide="${isApp ? 'smartphone' : 'globe'}"></i>Live Builder · ${isApp ? 'App' : 'Website'}</span><div class="mseg" role="tablist"><button class="on" data-v="prev" role="tab" aria-selected="true">Preview</button><button data-v="code" role="tab" aria-selected="false">Code</button></div></div><div class="b-body"><iframe title="Live preview" sandbox="allow-scripts"></iframe><pre class="mono"></pre><div class="b-steps"><div><i data-lucide="circle-dashed"></i>Scaffolding layout</div><div><i data-lucide="circle-dashed"></i>Writing components</div><div><i data-lucide="circle-dashed"></i>Applying your theme glow</div><div><i data-lucide="circle-dashed"></i>Rendering live preview</div></div></div><div class="b-foot"><button class="btn primary grow" data-b="dl"><i data-lucide="download"></i>Download code</button><button class="btn" data-b="copy" aria-label="Copy code"><i data-lucide="copy"></i></button></div></div>`;
   msgs.appendChild(d); icons(); msgs.scrollTop = msgs.scrollHeight;
-  d.querySelector('iframe').srcdoc = sandboxHtml(html); d.querySelector('pre').textContent = html;
+  d.querySelector('iframe').srcdoc = html; d.querySelector('pre').textContent = html;
   [...d.querySelectorAll('.b-steps div')].forEach((s, i) => setTimeout(() => { s.classList.add('ok'); s.innerHTML = `<i data-lucide="circle-check"></i>${esc(s.textContent)}`; icons(); }, 380 * (i + 1)));
   setTimeout(() => d.querySelector('.b-steps').classList.add('hide'), 380 * 5);
   d.querySelector('.mseg').onclick = e => {
@@ -732,14 +672,12 @@ $$('[data-toggle]').forEach(b => b.onclick = () => {
   }
 });
 const vol = $('#vol');
-function volUpd(applyToDevice = true) {
+function volUpd() {
   vol.style.setProperty('--p', vol.value + '%');
   $('#volOut').textContent = vol.value + '%';
-  if (applyToDevice && androidBridge) androidBridge.setMediaVolume(Number(vol.value));
+  if (androidBridge) androidBridge.setMediaVolume(Number(vol.value));
 }
-vol.oninput = () => volUpd(true);
-// Show the saved slider position without unexpectedly changing phone volume on launch.
-volUpd(false);
+vol.oninput = volUpd; volUpd();
 $$('[data-sw]').forEach(b => b.onclick = () => { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', v); toast(`${b.dataset.sw} ${v ? 'on' : 'off'} · preview only`); });
 $('#openApp').onclick = () => openSheet(`<h3>Open App</h3><p class="sub">Choose an app installed on this phone.</p><div class="apps">${[['YouTube', 'youtube'], ['Maps', 'map'], ['Chrome', 'globe'], ['WhatsApp', 'message-circle'], ['Spotify', 'music'], ['Gmail', 'mail'], ['Camera', 'camera'], ['Photos', 'image'], ['Phone', 'phone'], ['Messages', 'messages-square'], ['Play Store', 'store'], ['Settings', 'settings']].map(([n, i]) => `<button class="app-btn glass" data-app="${n}"><i data-lucide="${i}"></i>${n}</button>`).join('')}</div>`);
 $('#waSend').onclick = () => openSheet(`<h3>WhatsApp Agent</h3><p class="sub">Enter the recipient's full number with country code, create your message, then review and send it in WhatsApp.</p><label for="waNumber" class="sr-only">WhatsApp number with country code</label><input class="field" id="waNumber" type="tel" inputmode="numeric" autocomplete="tel" placeholder="Country code + number (e.g. 919876543210)" aria-label="WhatsApp number with country code"><label for="waMsg" class="sr-only">Message</label><textarea class="field" id="waMsg">Running 10 mins late, start without me!</textarea><div style="display:flex;gap:8px;margin-top:12px"><button class="btn grow" id="waDraft"><i data-lucide="sparkles"></i>Smart draft</button><button class="btn primary grow" id="waGo"><i data-lucide="message-circle"></i>Open WhatsApp</button></div>`);
@@ -831,7 +769,7 @@ function renderHist() {
 }
 $('#hSearch').oninput = renderHist;
 $('#tlWrap').onclick = e => { const b = e.target.closest('.tli'); if (b) b.classList.toggle('open'); };
-$('#clearHist').onclick = () => { if (!HIST.length) return toast('History is already empty'); if (confirm('Clear all saved history on this device and your signed-in account?')) { markDeleted(HIST.map(h => h.id)); HIST = []; store.set('hist', HIST); renderHist(); persistCloud(); toast('History cleared'); } };
+$('#clearHist').onclick = () => { if (!HIST.length) return toast('History is already empty'); if (confirm('Clear all saved history on this device and your signed-in account?')) { HIST = []; store.set('hist', HIST); renderHist(); persistCloud(); toast('History cleared'); } };
 function renderMem() {
   $('#mems').innerHTML = MEM.length ? MEM.map((m, i) => `<article class="mem glass" data-i="${i}"><div class="mh"><span class="tag mono">${esc(m.tag)}</span><time class="mono">${relTime(m.ts)}</time></div><p class="mt">${esc(m.text)}</p><div class="mf"><button class="sbtn" data-m="edit"><i data-lucide="pencil"></i>Edit</button><button class="sbtn danger" data-m="forget"><i data-lucide="trash-2"></i>Forget</button></div></article>`).join('') : '<p class="empty">Nothing saved yet. Tap Add to teach me something about you.</p>'; icons();
 }
@@ -842,7 +780,7 @@ $('#mems').onclick = e => {
   if (b.dataset.m === 'edit') {
     if (mt.isContentEditable) { MEM[i].text = (mt.textContent.trim() || MEM[i].text).slice(0, 200); MEM[i].ts = Date.now(); saveMem(); renderMem(); toast('Memory updated'); }
     else { mt.contentEditable = 'true'; mt.focus(); getSelection().selectAllChildren(mt); getSelection().collapseToEnd(); b.innerHTML = '<i data-lucide="check"></i>Save'; icons(); }
-  } else { card.classList.add('leaving'); setTimeout(() => { markDeleted(MEM.splice(i, 1).map(m => m.id)); saveMem(); renderMem(); toast(`${S.name} forgot that`); }, 420); }
+  } else { card.classList.add('leaving'); setTimeout(() => { MEM.splice(i, 1); saveMem(); renderMem(); toast(`${S.name} forgot that`); }, 420); }
 };
 $('#mems').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.classList.contains('mt') && !e.isComposing && e.keyCode !== 229) { e.preventDefault(); e.target.closest('.mem').querySelector('[data-m=edit]').click(); } });
 $('#addMem').onclick = () => { if (MEM.length >= 20) return toast('Memory is full (20). Forget something first.'); MEM.unshift({ id: makeId(), tag: 'Note', text: 'New memory', ts: Date.now() }); saveMem(); renderMem(); $('#mems .mem [data-m=edit]').click(); };

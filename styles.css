@@ -48,10 +48,6 @@ input,textarea{font:inherit;color:inherit}
 .itext b{font-weight:600;letter-spacing:.04em}
 .ibar{height:2px;border-radius:2px;background:rgba(255,255,255,.1);margin-top:6px;overflow:hidden}
 .ibar i{display:block;height:100%;width:0;background:var(--accent);box-shadow:0 0 8px var(--accent)}
-.island.activity .idot{background:var(--accent);box-shadow:0 0 12px var(--accent)}
-.island.activity .ibar i{animation:activityPulse 1.25s ease-in-out infinite alternate}
-@keyframes activityPulse{from{opacity:.55;filter:brightness(.85)}to{opacity:1;filter:brightness(1.5)}}
-@media(prefers-reduced-motion:reduce){.island.activity .ibar i{animation:none}}
 .ictl{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;background:var(--glass-2)}
 .ictl .lucide{width:14px;height:14px}
 .isteps{display:grid;grid-template-rows:0fr;transition:grid-template-rows .5s var(--spring)}
@@ -77,12 +73,6 @@ input,textarea{font:inherit;color:inherit}
 .vstatus.alert .lucide{color:var(--danger)}
 .stage{flex:1;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px}
 .orb-wrap{width:260px;height:260px;position:relative;transition:transform 1s var(--spring);cursor:pointer}
-.neural-radar{position:absolute;inset:5px;border:1px dashed rgba(var(--a),.24);border-radius:50%;pointer-events:none;animation:neuralRadarSpin 28s linear infinite}
-.neural-radar span{position:absolute;top:-7px;left:50%;transform:translateX(-50%);padding:0 7px;background:var(--bg);color:var(--accent);font:8px/1.4 'Geist Mono',ui-monospace,monospace;letter-spacing:.13em;white-space:nowrap}
-@keyframes neuralRadarSpin{to{transform:rotate(360deg)}}
-.orb.listening~.neural-radar{border-color:rgba(var(--a),.58);animation-duration:8s}
-.orb.thinking~.neural-radar{border-color:rgba(var(--a),.42);animation-duration:4s}
-@media(prefers-reduced-motion:reduce){.neural-radar{animation:none}}
 .orb{position:absolute;inset:0;perspective:700px;--amp:0}
 .orb canvas{position:absolute;inset:0;width:100%;height:100%}
 .halo{position:absolute;inset:34px;border-radius:50%;background:radial-gradient(circle,rgba(var(--a),.4),transparent 66%);filter:blur(22px);opacity:calc(.45 + var(--amp) * .9);transform:scale(calc(1 + var(--amp) * .25))}
@@ -444,17 +434,3 @@ select.field option{background:#101118;color:#fff}
 
 /* make the hidden attribute always win over component display rules */
 [hidden]{display:none!important}
-
-/* ---------- v3 ---------- */
-.qpill.on{background:rgba(var(--a),.18);box-shadow:0 0 18px rgba(var(--a),.35)}
-.qpill.on .lucide{animation:blink 1.2s infinite}
-.chip.on{background:rgba(var(--a),.2);border-color:rgba(var(--a),.6)}
-.adraft{padding:12px 14px;display:flex;flex-direction:column;gap:8px;align-items:flex-start;border-bottom:1px solid rgba(255,255,255,.06)}
-.adraft p{font-size:13px;line-height:1.5;white-space:pre-wrap;color:var(--text)}
-.bootver{position:absolute;top:calc(50% - 170px);left:0;right:0;font-size:9.5px;letter-spacing:.18em;color:var(--muted);text-align:center}
-.bootbar{position:absolute;top:calc(50% - 154px);left:50%;transform:translateX(-50%);width:min(220px,60%);height:2px;background:rgba(255,255,255,.08);border-radius:2px;overflow:hidden}
-.bootbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,transparent,var(--accent));box-shadow:0 0 10px var(--accent);animation:bootfill 2s ease-out forwards}
-@keyframes bootfill{to{width:100%}}
-#vision.watching .ret i{border-color:var(--accent);box-shadow:0 0 12px rgba(var(--a),.6)}
-#vision.watching #objTag{color:var(--accent);animation:blink 1.4s infinite}
-@media(prefers-reduced-motion:reduce){.bootbar i{animation:none;width:100%}}

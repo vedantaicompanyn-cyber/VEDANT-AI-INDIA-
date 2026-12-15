@@ -192,14 +192,14 @@ function confirmAction(title, detail) {
 $('#iStop').addEventListener('click', () => { ghostAbort = true; });
 async function runGhost() {
   if (!S.ghost) return toast('Turn Ghost Pointer on first');
-  if (ghostBusy) return; ghostBusy = true; ghostAbort = false; taskActive = true;
+  if (ghostBusy) return; ghostBusy = true; ghostAbort = false;
   const steps = ['Opening History', 'Switching to Smart Memory', 'Drafting the memory', 'Waiting for your OK'];
   taskTimers.forEach(clearTimeout); taskTimers = [];
   island.classList.remove('stopped', 'done', 'expanded'); island.classList.add('show');
   $('#iTxt').textContent = 'Ghost Pointer active…'; $('#iBar').style.transition = 'width .6s'; $('#iBar').style.width = '5%';
   $('#iSteps').innerHTML = steps.map(s => `<li><i data-lucide="circle-dashed"></i>${esc(s)}</li>`).join(''); icons();
   const tick = i => { const li = $$('#iSteps li')[i]; if (li) { li.classList.add('ok'); li.innerHTML = `<i data-lucide="circle-check"></i>${esc(steps[i])}`; icons(); } $('#iBar').style.width = Math.round((i + 1) / steps.length * 100) + '%'; };
-  const finish = (msg, cls) => { ghost.classList.remove('show'); island.classList.add(cls || 'done'); $('#iTxt').textContent = msg; setTimeout(() => island.classList.remove('show'), 2200); ghostBusy = false; taskActive = false; };
+  const finish = (msg, cls) => { ghost.classList.remove('show'); island.classList.add(cls || 'done'); $('#iTxt').textContent = msg; setTimeout(() => island.classList.remove('show'), 2200); ghostBusy = false; };
   const text = 'Prefers short replies in Hinglish at night';
   try {
     closeAll(); await ghostTo($('[data-tab=history]')); if (ghostAbort) return finish('Stopped', 'stopped'); await ghostTap(); go('history'); tick(0); await wait(750);
