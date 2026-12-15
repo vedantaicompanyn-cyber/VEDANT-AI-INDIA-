@@ -199,3 +199,8 @@ The native Android project is in `android/`. It loads the published VEDA web app
 ### Voice Input — Native recognition session guard
 - Native Android speech recognition now assigns each start a session ID. Results and errors from a cancelled or superseded session are ignored, including callbacks already queued for the WebView.
 - Stopping recognition invalidates the active session. This prevents late native callbacks from being mistaken for a newer microphone request. Device-level behavior still needs testing.
+
+
+### Voice Input — Background session cleanup
+- When VEDA moves to the background during active voice input, it now cancels the native Android or browser recognition session and returns the voice state to idle.
+- Late recognition results from the cancelled conversation are ignored. This complements the Android session-ID guard; background behavior still needs real-device verification.
