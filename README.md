@@ -189,3 +189,8 @@ The native Android project is in `android/`. It loads the published VEDA web app
 ### Phone Automation — Honest launch-request feedback
 - The Open App sheet now says “Trying to open …” after the Android bridge accepts a launch request, rather than implying that the target app has already opened.
 - Android native feedback remains responsible for reporting missing apps or launch failures. Device-level success still requires real-phone verification.
+
+
+### Camera Vision — Pending request cancellation
+- Starting a new Vision question now cancels the previous in-flight Vision request. Closing Vision or sending VEDA to the background also aborts its pending request, rather than merely ignoring a late response.
+- Cancellation is scoped to Vision and does not cancel ordinary chat requests. Android debug APK build is triggered by the `app.js` commit; real-device behavior remains to be verified.
