@@ -26,6 +26,7 @@ import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient.FileChooserParams;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
+import android.webkit.WebSettings;
 import android.webkit.WebViewClient;
 import android.widget.Toast;
 import com.google.android.gms.auth.api.signin.GoogleSignIn;
@@ -71,9 +72,14 @@ public class MainActivity extends Activity {
         firebaseAuth = FirebaseAuth.getInstance();
         if (SpeechRecognizer.isRecognitionAvailable(this)) speechRecognizer = SpeechRecognizer.createSpeechRecognizer(this);
         webView = new WebView(this);
-        webView.getSettings().setJavaScriptEnabled(true);
-        webView.getSettings().setDomStorageEnabled(true);
-        webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        WebSettings webSettings = webView.getSettings();
+        webSettings.setJavaScriptEnabled(true);
+        webSettings.setDomStorageEnabled(true);
+        webSettings.setMediaPlaybackRequiresUserGesture(false);
+        // VEDA's UI and logic are hosted on GitHub Pages, not bundled in the APK.
+        // Bypass stale WebView cache so newly deployed app.js / veda-v2.js load on launch.
+        webSettings.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        webView.clearCache(true);
         androidBridge = new VedaAndroidBridge();
         webView.addJavascriptInterface(androidBridge, "VEDAAndroid");
         webView.setWebViewClient(new WebViewClient() {
