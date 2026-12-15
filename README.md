@@ -39,12 +39,6 @@ The repository now contains a working web app: a premium mobile-first UI connect
 | WhatsApp/Instagram agents, floating task pill | 🧪 Preview (native app needed) |
 | Voice biometric lock, always-on wake-word, flip-to-mute, offline engine | 🧪 Preview (native app needed) |
 
-## 🆕 v3.0
-- **Autonomous agent**: type `/agent <task>` (or `autopilot: <task>`). Gemini plans up to 6 steps, each one an allowlisted *in-app* tool (memory, persona, theme, tabs, focus, time, weather, draft, build page). Saving/forgetting memory and location use need your approval; a Stop button halts it. It cannot control other apps or send messages.
-- **Live voice**: the *Live* pill on Home keeps listening after every answer. It stops after 2 silent turns, when you leave Home, hide the app, enable Focus/Shield, or after 10 minutes.
-- **Live watch**: in Camera Vision, *Live watch* describes the scene only when it changes (max 20 checks per session).
-- **Sync fixes**: edits made during a sync are no longer lost, and Forget/Clear now propagate to other devices (needs the `users/{uid}/deleted` collection allowed in your Firestore rules).
-
 ## 🎨 UI / UX Architecture
 
 - **Deep Matte Obsidian:** `#050508`.
@@ -81,7 +75,6 @@ The repository includes an Android WebView companion and JavaScript bridge for f
 ├── styles.css             # Glassmorphism, themes, orb and motion
 ├── app.js                 # Orb, chat, voice, vision, builder, memory, settings
 ├── veda-v2.js             # v2.0: engines, emotion ring, briefing, agent team, Ghost Pointer, focus, widget
-├── veda-v3.js             # v3.0: autonomous agent (/agent ...), hands-free live voice, live camera watch
 ├── config.js              # Public API_BASE_URL (never put secrets here)
 ├── manifest.webmanifest   # Add-to-home-screen metadata
 ├── icon.svg               # App icon
