@@ -312,3 +312,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - Queued JavaScript bridge start/stop requests now exit if the Activity is finishing or destroyed, preventing delayed UI-thread work from touching a torn-down screen.
 - Native recognition also verifies that its session is still current and the Activity is active before using the SpeechRecognizer.
 - Android Build #124 validates compilation; microphone behavior still needs real-device testing.
+
+## Android Permissions — WebView media prompt guard
+
+- While a camera/microphone permission dialog for WebView is already pending, additional WebView media permission requests are denied instead of opening overlapping Android permission prompts.
+- The pending flag is cleared when the permission result arrives, when the request launch fails, and during Activity teardown. The existing pending request is then granted or denied using the actual runtime permission state.
+- Android Build #125 checks compilation; camera/microphone access still needs real-device verification.
