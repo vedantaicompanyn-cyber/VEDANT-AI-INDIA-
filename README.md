@@ -318,3 +318,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - While a camera/microphone permission dialog for WebView is already pending, additional WebView media permission requests are denied instead of opening overlapping Android permission prompts.
 - The pending flag is cleared when the permission result arrives, when the request launch fails, and during Activity teardown. The existing pending request is then granted or denied using the actual runtime permission state.
 - Android Build #125 checks compilation; camera/microphone access still needs real-device verification.
+
+## Android Security — WebView media origin restriction
+
+- WebView camera/microphone permission requests are now accepted only from the app's trusted HTTPS GitHub Pages host. Requests from other origins are denied before Android runtime permissions are considered.
+- This is a defense-in-depth check; the existing resource allowlist and runtime permission checks remain in place.
+- Android Build #126 validates compilation. Camera/microphone behavior should still be checked on a real device.
