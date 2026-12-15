@@ -93,6 +93,8 @@ public class MainActivity extends Activity {
         webSettings.setAllowContentAccess(false);
         webSettings.setAllowFileAccessFromFileURLs(false);
         webSettings.setAllowUniversalAccessFromFileURLs(false);
+        // Never allow insecure HTTP subresources inside VEDA's HTTPS page.
+        webSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         webSettings.setMediaPlaybackRequiresUserGesture(false);
         // VEDA's UI and logic are hosted on GitHub Pages, not bundled in the APK.
         // Bypass stale WebView cache so newly deployed app.js / veda-v2.js load on launch.
