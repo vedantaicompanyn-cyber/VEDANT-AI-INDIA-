@@ -232,7 +232,7 @@ document.addEventListener('visibilitychange', () => {
     stopClock();
     stopSpeechOutput();
     // Cancel any demo scan so its delayed UI updates do not run in the background.
-    clearTimeout(visTimer);
+    clearVisionTimers();
     const visionOverlay = $('#vision');
     if (visionOverlay && visionOverlay.classList.contains('show') && !stream) {
       $('#ret').classList.remove('scanning');
@@ -880,7 +880,11 @@ $('#addMem').onclick = () => { if (MEM.length >= 20) return toast('Memory is ful
 $$('[data-htab]').forEach(b => b.onclick = () => { $$('[data-htab]').forEach(x => x.setAttribute('aria-selected', x === b)); $('#logsPane').hidden = b.dataset.htab !== 'logs'; $('#memPane').hidden = b.dataset.htab !== 'mem'; });
 
 /* ---------- camera vision (live with Gemini; demo scene when no camera) ---------- */
-let stream = null, visTimer, liveCam = false, visionSession = 0;
+let stream = null, visTimer, visTimers = [], liveCam = false, visionSession = 0;
+function clearVisionTimers() {
+  clearTimeout(visTimer); visTimer = null;
+  visTimers.forEach(timer => clearTimeout(timer)); visTimers = [];
+}
 function grabFrame(source, w, h) {
   const max = 900, k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
   c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
@@ -906,8 +910,8 @@ async function openVision() {
   }
 }
 function scanVision() {
-  $$('#vision .det').forEach(d => d.classList.remove('on')); $('#ret').classList.add('scanning'); clearTimeout(visTimer); $('#visAns').textContent = 'Scanning the scene…';
-  visTimer = setTimeout(() => { $('#ret').classList.remove('scanning'); $$('#vision .det').forEach((d, i) => setTimeout(() => d.classList.add('on'), i * 160)); $('#visAns').textContent = 'Demo scene: a ceramic mug, an open notebook and a sticky note. Allow the camera to ask about real objects.'; }, 1500);
+  $('#vision .det').forEach(d => d.classList.remove('on')); $('#ret').classList.add('scanning'); clearVisionTimers(); $('#visAns').textContent = 'Scanning the scene…';
+  visTimer = setTimeout(() => { visTimer = null; $('#ret').classList.remove('scanning'); $('#vision .det').forEach((d, i) => { visTimers.push(setTimeout(() => d.classList.add('on'), i * 160)); }); $('#visAns').textContent = 'Demo scene: a ceramic mug, an open notebook and a sticky note. Allow the camera to ask about real objects.'; }, 1500);
 }
 const VQP = { what: 'What is in this image? Answer briefly.', read: 'Read out any text visible in this image.', translate: 'Translate any text in this image into Hindi.', remind: 'In one short line, what should I remember or do based on this image?', look: 'Describe what you see in two short sentences.' };
 const VQDEMO = { what: 'A matte ceramic mug next to a ruled notebook with handwritten notes.', read: 'The sticky note says: “Call Mom 7 PM”.', translate: 'हिंदी में: “शाम 7 बजे मम्मी को फ़ोन करना है।”', remind: 'Call Mom today at 7:00 PM', look: 'A tidy desk with a mug, a notebook and a sticky note.' };
@@ -923,7 +927,7 @@ async function askVision(key) {
 }
 $$('[data-vq]').forEach(b => b.onclick = () => askVision(b.dataset.vq));
 $('#shutter').onclick = () => liveCam ? askVision('look') : scanVision();
-function closeOverlay(id) { const ov = $('#' + id); ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true'); if (id === 'vision') { visionSession++; clearTimeout(visTimer); $('#ret').classList.remove('scanning'); if (stream) { stream.getTracks().forEach(tr => tr.stop()); stream = null; liveCam = false; } } }
+function closeOverlay(id) { const ov = $('#' + id); ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true'); if (id === 'vision') { visionSession++; clearVisionTimers(); $('#ret').classList.remove('scanning'); if (stream) { stream.getTracks().forEach(tr => tr.stop()); stream = null; liveCam = false; } } }
 $$('[data-close]').forEach(b => b.onclick = () => closeOverlay(b.dataset.close));
 $('#visionBtn').onclick = openVision;
 
