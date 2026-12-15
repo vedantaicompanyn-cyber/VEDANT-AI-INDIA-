@@ -230,6 +230,22 @@ document.addEventListener('visibilitychange', () => {
     if (frameId !== null) cancelAnimationFrame(frameId);
     frameId = null;
     stopClock();
+    // Release camera hardware when VEDA is backgrounded.
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+      stream = null;
+      liveCam = false;
+      const video = $('#video');
+      if (video) { video.pause(); video.srcObject = null; video.hidden = true; }
+      const demo = $('#demoImg');
+      if (demo) demo.hidden = false;
+      const answer = $('#visAns');
+      if (answer && $('#vision').classList.contains('show')) {
+        answer.textContent = 'Camera paused while VEDA is in the background. Reopen Camera Vision to use it again.';
+      }
+      const tag = $('#demoTag');
+      if (tag) tag.textContent = 'CAMERA PAUSED';
+    }
   } else {
     startFrame();
     startClock();
