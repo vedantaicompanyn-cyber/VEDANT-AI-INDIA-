@@ -275,3 +275,10 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - Links outside VEDA now open only supported `https`, `http`, `tel`, and `mailto` schemes through Android. Unsupported schemes are blocked instead of being handed to an arbitrary external intent handler.
 - If no installed app can handle a supported link, VEDA shows a clear message rather than allowing an uncaught launch exception to interrupt the app.
 - Android Build #118 is triggered by this native change. External-link behavior still needs real-device verification.
+
+
+## Android Lifecycle — Phone-control sync callback cleanup
+
+- Delayed phone-control refresh callbacks are now kept as one tracked runnable and removed before rescheduling, preventing duplicate queued refreshes across repeated Activity resumes.
+- The runnable checks that the Activity and WebView are still active before calling the JavaScript bridge, and pending callbacks are removed when the Activity is destroyed.
+- Android Build #119 is triggered by this native change. Resume and teardown behavior still needs real-device verification.
