@@ -208,6 +208,19 @@ function setState(s) {
   S.state = s; orb.classList.remove('idle', 'listening', 'thinking', 'speaking'); orb.classList.add(s);
   $('#stateTxt').textContent = LABEL[s](); $('#micBtn').classList.toggle('live', s === 'listening');
   $('#micBtn').setAttribute('aria-label', s === 'listening' ? 'Stop listening' : 'Activate voice');
+  // Drive the existing Dynamic Island from the real assistant state.
+  if (typeof island !== 'undefined' && !taskActive) {
+    island.classList.remove('stopped', 'done');
+    if (s === 'idle') {
+      island.classList.remove('show', 'activity');
+    } else {
+      island.classList.add('show', 'activity');
+      $('#iTxt').textContent = s === 'listening' ? 'Listening…' : s === 'thinking' ? 'Thinking…' : 'Speaking…';
+      $('#iBar').style.transition = 'width .35s ease';
+      $('#iBar').style.width = s === 'listening' ? '28%' : s === 'thinking' ? '62%' : '88%';
+      $('#iSteps').innerHTML = '';
+    }
+  }
 }
 function frame() {
   t += 1 / 60; let tg;
@@ -532,10 +545,10 @@ $('#settingsBtn').onclick = openDrawer; $('#closeDrawer').onclick = closeAll; sc
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeAll(); closeOverlay('vision'); closeOverlay('screenread'); } });
 
 /* ---------- dynamic island (preview tasks) ---------- */
-const island = $('#island'); let taskTimers = [];
+const island = $('#island'); let taskTimers = [], taskActive = false;
 function runTask(label, steps, doneMsg) {
-  taskTimers.forEach(clearTimeout); taskTimers = [];
-  island.classList.remove('stopped', 'done', 'expanded');
+  taskTimers.forEach(clearTimeout); taskTimers = []; taskActive = true;
+  island.classList.remove('stopped', 'done', 'expanded', 'activity');
   $('#iTxt').textContent = label; $('#iBar').style.transition = 'none'; $('#iBar').style.width = '0';
   $('#iSteps').innerHTML = steps.map(s => `<li><i data-lucide="circle-dashed"></i>${esc(s)}</li>`).join(''); icons();
   island.classList.add('show');
@@ -545,10 +558,10 @@ function runTask(label, steps, doneMsg) {
     const li = $$('#iSteps li')[i]; if (!li) return;
     li.classList.add('ok'); li.innerHTML = `<i data-lucide="circle-check"></i>${esc(steps[i])}`; icons();
   }, per * (i + 1) - 200)));
-  taskTimers.push(setTimeout(() => { island.classList.add('done'); $('#iTxt').textContent = doneMsg; toast(doneMsg); }, dur + 100));
+  taskTimers.push(setTimeout(() => { island.classList.add('done'); $('#iTxt').textContent = doneMsg; toast(doneMsg); taskActive = false; }, dur + 100));
   taskTimers.push(setTimeout(() => island.classList.remove('show'), dur + 2400));
 }
-$('#iStop').onclick = () => { taskTimers.forEach(clearTimeout); island.classList.add('stopped'); $('#iTxt').textContent = 'Task stopped'; $('#iBar').style.transition = 'none'; setTimeout(() => island.classList.remove('show'), 1400); };
+$('#iStop').onclick = () => { if (S.state !== 'idle') { cancelConvo(); return; } taskTimers.forEach(clearTimeout); taskActive = false; island.classList.add('stopped'); island.classList.remove('activity'); $('#iTxt').textContent = 'Task stopped'; $('#iBar').style.transition = 'none'; setTimeout(() => island.classList.remove('show'), 1400); };
 $('#iExpand').onclick = () => island.classList.toggle('expanded');
 
 /* ---------- chat ---------- */
@@ -595,7 +608,7 @@ async function sendChat(text, opt = {}) {
   if (inFlight) return; go('chat');
   if (!opt.retry) addMsg('user', text);
   applyMood(text); setLang(detectLang(text));
-  inFlight = true; $('#sendBtn').disabled = true;
+  inFlight = true; setState('thinking'); $('#sendBtn').disabled = true;
   const ty = document.createElement('div'); ty.className = 'msg ai'; ty.innerHTML = '<div class="bubble glass typing"><i></i><i></i><i></i></div>';
   msgs.appendChild(ty); msgs.scrollTop = msgs.scrollHeight;
   try {
@@ -609,7 +622,7 @@ async function sendChat(text, opt = {}) {
     addHistory('chat', text, html ? 'Built a page: ' + text : reply);
   } catch (e) {
     ty.remove(); addMsg('ai', 'Connection issue: ' + friendlyError(e), { error: true, retry: text });
-  } finally { inFlight = false; $('#sendBtn').disabled = !chatIn.value.trim(); }
+  } finally { inFlight = false; setState('idle'); $('#sendBtn').disabled = !chatIn.value.trim(); }
 }
 
 function addBuilder(html, prompt) {
