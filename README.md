@@ -282,3 +282,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - Delayed phone-control refresh callbacks are now kept as one tracked runnable and removed before rescheduling, preventing duplicate queued refreshes across repeated Activity resumes.
 - The runnable checks that the Activity and WebView are still active before calling the JavaScript bridge, and pending callbacks are removed when the Activity is destroyed.
 - Android Build #119 is triggered by this native change. Resume and teardown behavior still needs real-device verification.
+
+## Android Permissions — Bluetooth callback lifecycle cleanup
+
+- The Bluetooth permission-result refresh now reuses the tracked phone-control sync runnable instead of creating an anonymous delayed callback. It removes any queued copy before scheduling and checks that the Activity and WebView are still active.
+- Activity teardown clears the pending torch state and Bluetooth permission-request flag alongside other pending native state. This prevents stale permission state from being retained during destruction.
+- Android Build #120 is triggered by this native change. Bluetooth permission prompts and radio-state refresh still require real-device verification.
