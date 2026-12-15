@@ -35,7 +35,7 @@ The repository now contains a working web app: a premium mobile-first UI connect
 | **v2.0** Focus & battery: calmer visuals, silent replies and live battery level (where the browser allows) | ✅ Real |
 | **v2.0** Ghost Pointer: AI cursor demo inside VEDA that asks before the final action | 🧪 In-app demo (other apps need the Android accessibility service) |
 | **v2.0** 2×2 home widget preview and PWA install button | 🧪 Preview (real widgets need the Android app) |
-| Wi-Fi and Bluetooth settings, flashlight and media-volume bridge in the Android companion | 🧪 Native Android bridge included; Build #84 APK compiled successfully; device-level behavior still needs runtime verification |
+| Wi-Fi and Bluetooth settings, flashlight and media-volume bridge in the Android companion | 🧪 Native Android bridge included; Build #86 APK compiled successfully; device-level behavior still needs runtime verification |
 | WhatsApp/Instagram agents, floating task pill | 🧪 Preview (native app needed) |
 | Voice biometric lock, always-on wake-word, flip-to-mute, offline engine | 🧪 Preview (native app needed) |
 
@@ -66,9 +66,11 @@ The repository now contains a working web app: a premium mobile-first UI connect
 - **Android automation:** Native Android integration, MacroDroid, or Tasker where appropriate.
 - **Deployment:** GitHub Pages or another static web host for the frontend prototype.
 
-**Core stability update (15 Dec 2026):** Chat API requests now have a 90-second timeout when `AbortController` is available. If the backend does not respond in time, VEDA returns a clear retryable error instead of waiting indefinitely. Android Build #85 is running for this frontend change; device-level behavior is not yet verified.
+**Core stability update (15 Dec 2026):** Chat API requests now have a 90-second timeout when `AbortController` is available. If the backend does not respond in time, VEDA returns a clear retryable error instead of waiting indefinitely. Android Build #85 completed successfully; device-level behavior is not yet verified.
 
-**Startup health-check update (15 Dec 2026):** The `/health` warm-up request now has a 90-second timeout, checks the HTTP response status, and safely marks the engine indicator offline if the check fails. Android Build #86 is expected from this change; real-device startup behavior remains to be verified.
+**Startup health-check update (15 Dec 2026):** The `/health` warm-up request now has a 90-second timeout, checks the HTTP response status, and safely marks the engine indicator offline if the check fails. Android Build #86 completed successfully; real-device startup behavior remains to be verified.
+
+**Animation stability update (15 Dec 2026):** The Home Orb animation now runs as a single scheduled animation loop and pauses while the document is hidden, then resumes when the app becomes visible. This avoids unnecessary background animation work and prevents duplicate animation loops. Android Build #87 is expected; runtime battery/performance behavior still needs device verification.
 
 The repository includes an Android WebView companion and JavaScript bridge for flashlight, Android Internet/Bluetooth settings panels, and media volume. Wi-Fi and Bluetooth are opened as system settings because modern Android does not permit ordinary apps to silently toggle these radios. The APK must be built and installed before these controls work; the GitHub Pages website alone cannot access them.
 
@@ -138,4 +140,4 @@ The free Render instance may sleep when idle, so its first request can take long
 
 ## 📱 Android companion build
 
-The native Android project is in `android/`. It loads the published VEDA web app and exposes a restricted JavaScript bridge for the flashlight, Android Internet/Bluetooth settings panels, and media volume. **Latest recorded build: #84 — GitHub Actions completed successfully on 15 Dec 2026; the `VEDA-Android-debug` artifact was uploaded (about 3.56 MB).** A successful CI build confirms compilation and artifact upload, not real-device behavior. Runtime verification of voice playback, app launching, camera, flashlight, volume and system panels remains a separate step. This is a debug APK for testing, not a signed production release. The user must grant camera/microphone permissions when prompted. Wi-Fi and Bluetooth open Android system settings; the app does not silently switch those radios.
+The native Android project is in `android/`. It loads the published VEDA web app and exposes a restricted JavaScript bridge for the flashlight, Android Internet/Bluetooth settings panels, and media volume. **Latest recorded build: #86 — GitHub Actions completed successfully on 15 Dec 2026; the `VEDA-Android-debug` artifact was uploaded.** A successful CI build confirms compilation and artifact upload, not real-device behavior. Runtime verification of voice playback, app launching, camera, flashlight, volume and system panels remains a separate step. This is a debug APK for testing, not a signed production release. The user must grant camera/microphone permissions when prompted. Wi-Fi and Bluetooth open Android system settings; the app does not silently switch those radios.
