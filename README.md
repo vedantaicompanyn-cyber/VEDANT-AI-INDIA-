@@ -366,3 +366,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - Before granting a pending WebView camera or microphone request, the native permission callback rechecks the WebView's current page URL against VEDA's exact trusted HTTPS origin.
 - If the page is no longer on the trusted origin, the pending WebView media request is denied even when Android runtime permissions were granted.
 - Android Build #133 validates compilation; camera/microphone behavior still requires real-device testing.
+
+## Android Security — Revalidate file picker result
+
+- After Android's file picker returns, the native callback checks that the WebView is still on VEDA's exact trusted HTTPS origin before returning selected URIs.
+- If the page changed to an untrusted origin, or the Activity is finishing/destroyed, the pending chooser receives a null result.
+- Android Build #134 validates compilation; file upload still needs real-device testing.
