@@ -70,6 +70,7 @@ public class MainActivity extends Activity {
         getWindow().setStatusBarColor(android.graphics.Color.rgb(5, 5, 8));
         getWindow().setNavigationBarColor(android.graphics.Color.rgb(5, 5, 8));
         textToSpeech = new TextToSpeech(this, status -> {
+            if (isFinishing() || isDestroyed() || textToSpeech == null) return;
             ttsReady = status == TextToSpeech.SUCCESS;
             if (ttsReady && pendingSpeech != null) {
                 String text = pendingSpeech, lang = pendingLanguage;
@@ -163,7 +164,7 @@ public class MainActivity extends Activity {
     }
 
     private void speakNative(String text, String language, float pitch, float rate, float volume) {
-        if (textToSpeech == null || !ttsReady || text == null || text.trim().isEmpty()) return;
+        if (isFinishing() || isDestroyed() || textToSpeech == null || !ttsReady || text == null || text.trim().isEmpty()) return;
         Locale locale = Locale.forLanguageTag(language == null ? "en-IN" : language);
         int result = textToSpeech.setLanguage(locale);
         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
@@ -439,6 +440,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public boolean speakText(String text, String language, float pitch, float rate, float volume) {
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || textToSpeech == null) return;
                 if (ttsReady) speakNative(text, language, pitch, rate, volume);
                 else {
                     pendingSpeech = text;
@@ -453,6 +455,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public void stopSpeaking() {
             runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed()) return;
                 pendingSpeech = null;
                 if (textToSpeech != null) {
                     try { textToSpeech.stop(); } catch (Exception ignored) { }
