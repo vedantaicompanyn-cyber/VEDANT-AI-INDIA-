@@ -309,7 +309,10 @@ async function callAPI(payload, externalSignal) {
     if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('The AI server returned an empty reply.');
     return data.reply.trim();
   } catch (e) {
-    if (e && e.name === 'AbortError') throw new Error('VEDA server took too long to respond. Please try again.');
+    if (e && e.name === 'AbortError') {
+      if (externalSignal && externalSignal.aborted) throw e;
+      throw new Error('VEDA server took too long to respond. Please try again.');
+    }
     throw e;
   } finally {
     if (timeout !== null) clearTimeout(timeout);
