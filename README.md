@@ -288,3 +288,9 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - The Bluetooth permission-result refresh now reuses the tracked phone-control sync runnable instead of creating an anonymous delayed callback. It removes any queued copy before scheduling and checks that the Activity and WebView are still active.
 - Activity teardown clears the pending torch state and Bluetooth permission-request flag alongside other pending native state. This prevents stale permission state from being retained during destruction.
 - Android Build #120 is triggered by this native change. Bluetooth permission prompts and radio-state refresh still require real-device verification.
+
+## Android Permissions — Flashlight permission request guard
+
+- Repeated flashlight toggles while the camera permission prompt is open now update the pending desired state without launching duplicate permission requests. The latest requested ON/OFF state is applied after permission is resolved.
+- The permission callback clears its pending flag and ignores results if the Activity or WebView is no longer active. A denied permission or unavailable flash reports a failed result instead of applying a stale toggle.
+- Android Build #121 is triggered by this native change. Permission-prompt and flashlight behavior still require real-device verification.
