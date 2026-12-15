@@ -237,3 +237,8 @@ The native Android project is in `android/`. It loads the published VEDA web app
 
 - Standard chat and build requests now use an abort controller. If VEDA is backgrounded while one is pending, the request is cancelled and the typing indicator is removed without showing a misleading network error.
 - The chat controller is cleared after completion so a later request can start normally. Multi-agent workflows are unchanged by this safeguard.
+
+## Advanced Voice — Pending answer cancellation
+
+- Voice answer requests now use their own abort controller. Cancelling a voice conversation or backgrounding VEDA aborts the pending backend request as well as invalidating its conversation ID.
+- Expected cancellation is kept quiet instead of displaying a network error; the controller is cleared safely after completion. This reduces stale voice work and unnecessary backend usage.
