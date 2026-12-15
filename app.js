@@ -209,7 +209,13 @@ function setState(s) {
   $('#stateTxt').textContent = LABEL[s](); $('#micBtn').classList.toggle('live', s === 'listening');
   $('#micBtn').setAttribute('aria-label', s === 'listening' ? 'Stop listening' : 'Activate voice');
 }
+let frameId = null;
+function startFrame() {
+  if (frameId === null && !document.hidden) frameId = requestAnimationFrame(frame);
+}
 function frame() {
+  frameId = null;
+  if (document.hidden) return;
   t += 1 / 60; let tg;
   if (S.state === 'listening') tg = .32 + .4 * Math.abs(Math.sin(t * 7.3) * Math.sin(t * 3.1 + 1)) + Math.random() * .12;
   else if (S.state === 'thinking') tg = .14 + .06 * Math.sin(t * 9);
@@ -217,8 +223,14 @@ function frame() {
   else tg = .06 + .04 * Math.sin(t * 1.6);
   amp += (tg - amp) * .16; orb.style.setProperty('--amp', amp.toFixed(3));
   if (S.tab === 'home' && !(S.focus && Math.floor(t * 60) % 2)) { draw(); if (typeof drawEmotionRing === 'function') drawEmotionRing(cx, 260, t); }
-  requestAnimationFrame(frame);
+  startFrame();
 }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (frameId !== null) cancelAnimationFrame(frameId);
+    frameId = null;
+  } else startFrame();
+});
 function draw() {
   const W = 520, c = W / 2, [r, g, b] = S.rgb; cx.clearRect(0, 0, W, W);
   const base = S.orbStyle === 'minimal' ? 118 : 136;
@@ -943,7 +955,7 @@ async function boot() {
   warmUp();
   const app = $('#app'), wrap = $('#orbWrap'), pr = app.getBoundingClientRect(), or = wrap.getBoundingClientRect();
   wrap.style.transition = 'none'; wrap.style.transform = `translateY(${((pr.top + pr.height / 2) - (or.top + or.height / 2)) / (+app.style.zoom || 1)}px)`;
-  requestAnimationFrame(frame);
+  startFrame();
   setTimeout(() => $('#brand').classList.add('on'), 500);
   $$('.line').forEach((l, i) => setTimeout(() => l.classList.add('on'), 1000 + i * 300));
   await wait(2000);
