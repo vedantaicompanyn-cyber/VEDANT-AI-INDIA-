@@ -204,3 +204,8 @@ The native Android project is in `android/`. It loads the published VEDA web app
 ### Voice Input — Background session cleanup
 - When VEDA moves to the background during active voice input, it now cancels the native Android or browser recognition session and returns the voice state to idle.
 - Late recognition results from the cancelled conversation are ignored. This complements the Android session-ID guard; background behavior still needs real-device verification.
+
+
+### Voice Output — Cancelled response session guard
+- Cloud TTS now uses a speech-output session ID. If speech is stopped or replaced while the request or response parsing is pending, the old response is ignored and cannot start playback or trigger a native fallback.
+- Active audio object URLs are revoked when playback is stopped, completed, or fails. Android build and real-device playback/cancellation behavior still require verification.
