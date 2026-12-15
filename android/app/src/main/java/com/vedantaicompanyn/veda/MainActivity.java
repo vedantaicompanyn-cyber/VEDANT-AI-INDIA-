@@ -421,8 +421,7 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public boolean launchApp(String appName) {
             String name = appName == null ? "" : appName.trim().toLowerCase(Locale.ROOT);
-            // Launch YouTube directly first; some Android builds do not resolve
-            // ACTION_VIEW reliably for the app's main screen.
+            // Resolve package launch intents on the UI thread and report missing apps clearly.
             if ("youtube".equals(name)) {
                 runOnUiThread(() -> {
                     try {
@@ -443,7 +442,23 @@ public class MainActivity extends Activity {
                 });
                 return true;
             }
-            String packageName;
+
+            if ("camera".equals(name)) {
+                runOnUiThread(() -> {
+                    try { startActivity(new Intent("android.media.action.IMAGE_CAPTURE")); }
+                    catch (Exception e) { Toast.makeText(MainActivity.this, "Camera app unavailable", Toast.LENGTH_SHORT).show(); }
+                });
+                return true;
+            }
+            if ("settings".equals(name)) {
+                runOnUiThread(() -> {
+                    try { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
+                    catch (Exception e) { Toast.makeText(MainActivity.this, "Settings unavailable", Toast.LENGTH_SHORT).show(); }
+                });
+                return true;
+            }
+
+            final String packageName;
             switch (name) {
                 case "maps": packageName = "com.google.android.apps.maps"; break;
                 case "chrome": packageName = "com.android.chrome"; break;
@@ -454,21 +469,23 @@ public class MainActivity extends Activity {
                 case "phone": packageName = "com.google.android.dialer"; break;
                 case "messages": packageName = "com.google.android.apps.messaging"; break;
                 case "play store": packageName = "com.android.vending"; break;
-                case "camera":
-                    runOnUiThread(() -> { try { startActivity(new Intent("android.media.action.IMAGE_CAPTURE")); } catch (Exception e) { Toast.makeText(MainActivity.this, "Camera app unavailable", Toast.LENGTH_SHORT).show(); } });
-                    return true;
-                case "settings":
-                    runOnUiThread(() -> startActivity(new Intent(Settings.ACTION_SETTINGS)));
-                    return true;
                 default: return false;
             }
-            try {
-                Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
-                if (launch == null) return false;
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                runOnUiThread(() -> { try { startActivity(launch); } catch (Exception e) { Toast.makeText(MainActivity.this, "Could not open " + appName, Toast.LENGTH_SHORT).show(); } });
-                return true;
-            } catch (Exception e) { return false; }
+
+            runOnUiThread(() -> {
+                try {
+                    Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
+                    if (launch == null) {
+                        Toast.makeText(MainActivity.this, appName + " is not installed or cannot be opened", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                    startActivity(launch);
+                } catch (Exception e) {
+                    Toast.makeText(MainActivity.this, "Could not open " + appName, Toast.LENGTH_SHORT).show();
+                }
+            });
+            return true;
         }
 
 
