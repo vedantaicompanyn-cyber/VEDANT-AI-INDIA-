@@ -406,9 +406,29 @@ public class MainActivity extends Activity {
 
         @JavascriptInterface public boolean launchApp(String appName) {
             String name = appName == null ? "" : appName.trim().toLowerCase(Locale.ROOT);
+            // Prefer the installed YouTube app, but fall back to its web URL if
+            // the package has no launch activity (or Android cannot resolve it).
+            if ("youtube".equals(name)) {
+                runOnUiThread(() -> {
+                    try {
+                        Intent youtube = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"));
+                        youtube.setPackage("com.google.android.youtube");
+                        youtube.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                        startActivity(youtube);
+                    } catch (Exception appError) {
+                        try {
+                            Intent web = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"));
+                            web.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            startActivity(web);
+                        } catch (Exception webError) {
+                            Toast.makeText(MainActivity.this, "YouTube app and browser are unavailable", Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                });
+                return true;
+            }
             String packageName;
             switch (name) {
-                case "youtube": packageName = "com.google.android.youtube"; break;
                 case "maps": packageName = "com.google.android.apps.maps"; break;
                 case "chrome": packageName = "com.android.chrome"; break;
                 case "whatsapp": packageName = "com.whatsapp"; break;
