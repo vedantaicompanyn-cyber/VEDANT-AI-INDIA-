@@ -172,3 +172,5 @@ The native Android project is in `android/`. It loads the published VEDA web app
 ### Core Stability — Build #95
 - Camera Vision now checks that the same Vision session is still open before displaying an AI answer, speaking it aloud, saving a reminder, or showing an error. Results that arrive after the overlay is closed, the app is backgrounded, or a new Vision session starts are ignored.
 - Android debug APK build is triggered by the `app.js` commit. Real-device behavior remains to be verified.
+
+**Advanced voice stability update (15 Dec 2026):** If Gemini Cloud TTS fails on Android, VEDA now falls back to the device's native text-to-speech engine using the selected language, pitch, speed and whisper volume. Starting a new speech or cancelling a reply also stops any native TTS already in progress. Cloud TTS remains the primary voice engine; this fallback and Android build still require real-device verification.
