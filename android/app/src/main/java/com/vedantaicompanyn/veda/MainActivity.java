@@ -550,9 +550,21 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
-        if (webView != null) { webView.removeJavascriptInterface("VEDAAndroid"); webView.destroy(); }
-        if (textToSpeech != null) { textToSpeech.stop(); textToSpeech.shutdown(); }
-        if (speechRecognizer != null) { speechRecognizer.destroy(); speechRecognizer = null; }
+        // Invalidate queued permission results and recognition callbacks before releasing native services.
+        speechSessionId++;
+        pendingRecognitionSessionId = speechSessionId;
+        pendingSpeech = null;
+        if (speechRecognizer != null) {
+            try { speechRecognizer.cancel(); } catch (Exception ignored) { }
+            speechRecognizer.destroy();
+            speechRecognizer = null;
+        }
+        if (textToSpeech != null) {
+            try { textToSpeech.stop(); } catch (Exception ignored) { }
+            textToSpeech.shutdown();
+            textToSpeech = null;
+        }
+        if (webView != null) { webView.removeJavascriptInterface("VEDAAndroid"); webView.destroy(); webView = null; }
         super.onDestroy();
     }
 }
