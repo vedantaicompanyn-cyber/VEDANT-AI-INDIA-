@@ -372,3 +372,11 @@ The native Android project is in `android/`. It loads the published VEDA web app
 - After Android's file picker returns, the native callback checks that the WebView is still on VEDA's exact trusted HTTPS origin before returning selected URIs.
 - If the page changed to an untrusted origin, or the Activity is finishing/destroyed, the pending chooser receives a null result.
 - Android Build #134 completed successfully in GitHub Actions (run #134); the `VEDA-Android-debug` artifact is available. File upload and trusted-origin handling still need real-device testing.
+
+
+## Startup UI — boot visibility fallback
+
+- Added a small startup fail-safe that reveals the existing VEDA app shell after 3.2 seconds if optional initialization or the splash sequence does not finish.
+- The normal startup animation remains unchanged when initialization succeeds; the fallback only prevents the header, navigation dock, and other boot-hidden controls from remaining invisible.
+- No layout, colors, orb styling, or screen design were changed.
+- A new Android build is required to verify the fix on the device.
