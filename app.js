@@ -487,7 +487,7 @@ async function speak(text, force) {
   try {
     const res = await fetch(API_BASE + '/api/tts', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: clean, voice: (VOICE_AGENTS[S.voiceAgent] || VOICE_AGENTS.jarvis).voice, language })
+      body: JSON.stringify({ text: clean, voice: (VOICE_AGENTS[S.voiceAgent] || VOICE_AGENTS.jarvis).voice, style: (VOICE_AGENTS[S.voiceAgent] || VOICE_AGENTS.jarvis).style, language })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || typeof data.audio !== 'string' || !data.audio) throw new Error(data.error || 'No audio returned');
