@@ -791,7 +791,9 @@ function renderWhatsAppNotifications() {
   try { enabled = !!(androidBridge && androidBridge.isWhatsAppNotificationAccessEnabled && androidBridge.isWhatsAppNotificationAccessEnabled()); } catch (_) {}
   let items = [];
   try { items = enabled && androidBridge.getWhatsAppNotifications ? JSON.parse(androidBridge.getWhatsAppNotifications() || '[]') : []; } catch (e) {}
-  openSheet(`<h3>WhatsApp Notifications</h3><p class="sub">VEDA only reads WhatsApp notifications after you enable Android Notification Access. Messages stay on this device.</p><button class="btn primary" id="waAccess">${enabled ? 'Notification access enabled' : 'Enable notification access'}</button><button class="btn" id="waRefresh" style="margin-top:8px">Refresh</button><div class="slist" id="waNotices">${items.length ? items.map(x => `<div class="sum"><b>${esc(x.title || 'WhatsApp')}</b>${esc(x.text || '')}<small>${new Date(x.time || Date.now()).toLocaleString()}</small></div>`).join('') : '<p class="empty">No WhatsApp notifications captured yet.</p>'}</div>`);
+  openSheet(`<h3>WhatsApp Notifications</h3><p class="sub">VEDA only reads WhatsApp notifications after you enable Android Notification Access. Messages stay on this device.</p><button class="btn primary" id="waAccess">${enabled ? 'Notification access enabled' : 'Enable notification access'}</button><button class="btn" id="waRefresh" style="margin-top:8px">Refresh</button><div class="slist" id="waNotices">${items.length ? items.map((x, i) => `<div class="sum"><b>${esc(x.title || 'WhatsApp')}</b>${esc(x.text || '')}<small>${new Date(x.time || Date.now()).toLocaleString()}</small><button class="btn" data-wa-reply="${i}" style="margin-top:8px">Draft reply</button></div>`).join('') : '<p class="empty">No WhatsApp notifications captured yet.</p>'}</div>`);
+  // Keep the notification context in memory only for this open sheet.
+  window.__VEDA_WA_NOTICES = items.map(x => ({ title: String(x.title || 'WhatsApp').slice(0, 120), text: String(x.text || '').slice(0, 1000) }));
 }
 $('#waSum').onclick = renderWhatsAppNotifications;
 
@@ -803,6 +805,22 @@ $('#commentAiOpen').onclick = openCommentAI;
 $('#sheetBody').addEventListener('click', async e => {
   if (e.target.closest('#waAccess')) { if (androidBridge && androidBridge.openNotificationAccessSettings) { try { androidBridge.openNotificationAccessSettings(); } catch (_) { toast('Update the VEDA app'); } } else toast('Open this feature in the VEDA Android app'); return; }
   if (e.target.closest('#waRefresh')) { renderWhatsAppNotifications(); return; }
+  const waReplyButton = e.target.closest('[data-wa-reply]');
+  if (waReplyButton) {
+    const notice = (window.__VEDA_WA_NOTICES || [])[Number(waReplyButton.dataset.waReply)];
+    if (!notice || !notice.text.trim()) { toast('No message text available to draft a reply'); return; }
+    waReplyButton.disabled = true; waReplyButton.textContent = 'Drafting…';
+    try {
+      const draft = await ask('Draft a concise, natural WhatsApp reply to this incoming message. Match its language and tone. Do not claim to have sent anything. Output only the reply. Sender: ' + notice.title + '\\nIncoming message: ' + notice.text, { source: 'chat', noHistory: true });
+      if (!draft || !draft.trim()) throw new Error('No reply draft was generated');
+      $('#waSend').click();
+      const box = $('#waMsg');
+      if (box) { box.value = draft.trim(); box.focus(); }
+      toast('Reply drafted · review recipient and message before sending');
+    } catch (err) { toast(friendlyError(err)); }
+    finally { if (waReplyButton.isConnected) { waReplyButton.disabled = false; waReplyButton.textContent = 'Draft reply'; } }
+    return;
+  }
   if (e.target.closest('#commentClear')) { $('#commentInput').value = ''; $('#commentResult').style.display = 'none'; $('#commentCopy').style.display = 'none'; return; }
   if (e.target.closest('#commentCopy')) { const result = $('#commentResult').textContent; const match = result.match(/(?:Suggested reply|Reply)\s*:\s*([\s\S]*)/i); copy((match ? match[1] : result).trim()); return; }
   if (e.target.closest('#commentGenerate')) {
