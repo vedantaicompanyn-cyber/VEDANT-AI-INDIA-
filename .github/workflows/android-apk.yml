@@ -46,3 +46,5 @@ jobs:
           path: android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 # Keep this workflow active for Android APK builds.
+
+# Rebuild APK after App Builder routing fix.
