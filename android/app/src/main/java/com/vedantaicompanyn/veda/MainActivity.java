@@ -620,19 +620,30 @@ public class MainActivity extends Activity {
         }
 
         private boolean applyTorch(boolean enabled) {
+            CameraManager manager = (CameraManager) getSystemService(CAMERA_SERVICE);
+            if (manager == null || !getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH)) return false;
+            String[] cameraIds;
             try {
-                CameraManager manager = (CameraManager) getSystemService(CAMERA_SERVICE);
-                if (manager == null) return false;
-                for (String cameraId : manager.getCameraIdList()) {
-                    CameraCharacteristics c = manager.getCameraCharacteristics(cameraId);
-                    Boolean flash = c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
-                    Integer facing = c.get(CameraCharacteristics.LENS_FACING);
-                    if (Boolean.TRUE.equals(flash) && (facing == null || facing == CameraCharacteristics.LENS_FACING_BACK)) {
-                        manager.setTorchMode(cameraId, enabled);
-                        return true;
-                    }
+                cameraIds = manager.getCameraIdList();
+            } catch (Exception e) {
+                return false;
+            }
+            for (String cameraId : cameraIds) {
+                try {
+                    CameraCharacteristics characteristics = manager.getCameraCharacteristics(cameraId);
+                    Boolean flashAvailable = characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
+                    Integer facing = characteristics.get(CameraCharacteristics.LENS_FACING);
+                    if (!Boolean.TRUE.equals(flashAvailable)) continue;
+                    // Prefer the rear flash. Continue to another flash-capable camera if this
+                    // camera is temporarily busy or rejects the torch request.
+                    if (facing != null && facing != CameraCharacteristics.LENS_FACING_BACK) continue;
+                    manager.setTorchMode(cameraId, enabled);
+                    return true;
+                } catch (Exception cameraError) {
+                    // A camera may be busy (for example, while Camera Vision is active).
+                    // Try the next flash-capable camera instead of aborting the whole search.
                 }
-            } catch (Exception e) { return false; }
+            }
             return false;
         }
 
