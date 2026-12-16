@@ -10,15 +10,54 @@
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=Geist+Mono:wght@400;500&display=swap" media="print" onload="this.media='all'">
 <link rel="stylesheet" href="styles.css">
-<script defer src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script async src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js" onload="window.lucide&&window.lucide.createIcons({attrs:{'stroke-width':1.75}})"></script>
 <script defer src="config.js"></script>
-<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
-<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
-<script defer src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 <script defer src="app.js"></script>
 <script defer src="veda-v2.js"></script>
+<script>
+  // Optional cloud SDKs must never block the local app shell from starting.
+  (function () {
+    function loadFirebase() {
+      const urls = [
+        'https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js',
+        'https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js',
+        'https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js'
+      ];
+      let index = 0;
+      function next() {
+        if (index >= urls.length) {
+          if (window.VEDASetupCloud) window.VEDASetupCloud();
+          return;
+        }
+        const script = document.createElement('script');
+        script.src = urls[index++];
+        script.onload = next;
+        script.onerror = function () {
+          console.warn('VEDA optional Firebase SDK failed to load:', script.src);
+          next();
+        };
+        document.head.appendChild(script);
+      }
+      next();
+    }
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', loadFirebase, { once: true });
+    } else {
+      loadFirebase();
+    }
+  })();
+  // Never leave the startup splash covering the app forever after a JS failure.
+  setTimeout(function () {
+    const app = document.getElementById('app');
+    const splash = document.getElementById('splash');
+    if (app && app.classList.contains('boot')) {
+      app.classList.remove('boot');
+      if (splash) splash.classList.add('gone');
+    }
+  }, 9000);
+</script>
 </head>
 <body>
 <div class="phone app boot" id="app">
