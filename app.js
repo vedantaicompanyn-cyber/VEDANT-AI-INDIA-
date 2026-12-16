@@ -46,9 +46,23 @@ const PERSONAS = {
 };
 const SPEECH_LANGS = { auto: ['Auto', 'en-IN'], en: ['English', 'en-IN'], hi: ['हिंदी', 'hi-IN'], bn: ['বাংলা', 'bn-IN'] };
 
+// Distinct VEDA agent voice identities. Each uses a separate Gemini TTS voice.
+const VOICE_AGENTS = {
+  jarvis:   { label: 'J.A.R.V.I.S.', voice: 'Charon', pitch: 0.96, speed: 0.96, style: 'calm, precise, formal and composed' },
+  friday:   { label: 'F.R.I.D.A.Y.', voice: 'Aoede', pitch: 1.08, speed: 1.08, style: 'bright, quick, confident and friendly' },
+  edith:    { label: 'E.D.I.T.H.', voice: 'Kore', pitch: 1.00, speed: 1.00, style: 'crisp, firm, concise and alert' },
+  vision:   { label: 'V.I.S.I.O.N.', voice: 'Sadaltager', pitch: 0.94, speed: 0.92, style: 'thoughtful, measured, analytical and gentle' },
+  ultron:   { label: 'U.L.T.R.O.N.', voice: 'Algenib', pitch: 0.86, speed: 0.94, style: 'deep, gravelly, mechanical and authoritative' },
+  karen:    { label: 'K.A.R.E.N.', voice: 'Callirrhoe', pitch: 1.08, speed: 1.02, style: 'youthful, clear, upbeat and helpful' },
+  alfred:   { label: 'A.L.F.R.E.D.', voice: 'Gacrux', pitch: 0.92, speed: 0.90, style: 'mature, warm, refined and reassuring' },
+  cortana:  { label: 'C.O.R.T.A.N.A.', voice: 'Zephyr', pitch: 1.06, speed: 1.02, style: 'bright, intelligent, focused and agile' },
+  tars:     { label: 'T.A.R.S.', voice: 'Orus', pitch: 0.90, speed: 1.00, style: 'direct, even, dry-humoured and efficient' },
+  glados:   { label: 'G.L.A.D.O.S.', voice: 'Despina', pitch: 1.02, speed: 0.94, style: 'smooth, cool, controlled and precise' }
+};
+
 const DEFAULTS = {
   name: 'VEDA', persona: 'jarvis', accent: '#00F0FF', autoMood: false, orbStyle: 'nebula',
-  speechLang: 'auto', voiceURI: '', geminiVoice: 'male', pitch: 1, speed: 1, whisper: false, speak: true,
+  speechLang: 'auto', voiceURI: '', voiceAgent: 'jarvis', geminiVoice: 'male', pitch: 1, speed: 1, whisper: false, speak: true,
   lock: true, wake: 'Hey VEDA', wakeCustom: false, shake: true, flip: true,
   engine: 'cloud', proactive: true, focus: false, ghost: true, widget: 'orb'
 };
@@ -473,7 +487,7 @@ async function speak(text, force) {
   try {
     const res = await fetch(API_BASE + '/api/tts', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: clean, voice: S.geminiVoice || 'male', language })
+      body: JSON.stringify({ text: clean, voice: (VOICE_AGENTS[S.voiceAgent] || VOICE_AGENTS.jarvis).voice, language })
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok || typeof data.audio !== 'string' || !data.audio) throw new Error(data.error || 'No audio returned');
@@ -499,7 +513,7 @@ async function speak(text, force) {
     }
     const audioUrl = URL.createObjectURL(blob), audio = new Audio(audioUrl);
     activeGeminiAudio = audio;
-    audio.playbackRate = Math.max(.75, Math.min(1.5, S.speed));
+    audio.playbackRate = Math.max(.75, Math.min(1.5, S.speed * (VOICE_AGENTS[S.voiceAgent] || VOICE_AGENTS.jarvis).speed));
     audio.volume = S.whisper ? .25 : 1;
     await new Promise((resolve, reject) => {
       const finish = () => { URL.revokeObjectURL(audioUrl); if (activeGeminiAudio === audio) activeGeminiAudio = null; resolve(); };
@@ -1016,8 +1030,9 @@ function syncOrbOpts() { $$('#orbOpts .opt').forEach(x => x.setAttribute('aria-p
 $('#langOpts').innerHTML = Object.entries(SPEECH_LANGS).map(([k, [n]]) => `<button class="opt" data-sl="${k}" aria-pressed="${k === S.speechLang}">${n}</button>`).join('');
 $('#langOpts').onclick = e => { const b = e.target.closest('[data-sl]'); if (!b) return; S.speechLang = b.dataset.sl; savePrefs(); $$('#langOpts .opt').forEach(x => x.setAttribute('aria-pressed', x === b)); toast('Speech language · ' + SPEECH_LANGS[S.speechLang][0]); };
 const voiceSel = $('#voiceSel');
-voiceSel.value = S.geminiVoice || 'male';
-voiceSel.onchange = e => { S.geminiVoice = e.target.value === 'female' ? 'female' : 'male'; savePrefs(); toast('Gemini voice · ' + (S.geminiVoice === 'female' ? 'Sulafat' : 'Charon')); };
+if (!VOICE_AGENTS[S.voiceAgent]) S.voiceAgent = 'jarvis';
+voiceSel.value = S.voiceAgent;
+voiceSel.onchange = e => { S.voiceAgent = VOICE_AGENTS[e.target.value] ? e.target.value : 'jarvis'; savePrefs(); const profile = VOICE_AGENTS[S.voiceAgent]; toast(profile.label + ' voice · ' + profile.voice); };
 [['pitch', 'pitchOut'], ['speed', 'speedOut']].forEach(([i, o]) => {
   const el = $('#' + i); el.value = S[i];
   const u = () => { S[i] = +el.value; $('#' + o).textContent = (+el.value).toFixed(1); el.style.setProperty('--p', ((el.value - el.min) / (el.max - el.min) * 100) + '%'); };
@@ -1030,7 +1045,7 @@ bindSw('lockSw', 'lock', 'Voice lock preview on', 'Voice lock preview off');
 bindSw('shakeSw', 'shake', 'Shake to wake on', 'Shake to wake off');
 bindSw('flipSw', 'flip', 'Flip to mute · native app only', 'Flip to mute off');
 function syncStatus() { $('#vsTxt').textContent = S.lock ? 'Voice Lock · Preview' : 'Voice Lock · Off'; }
-$('#previewVoice').onclick = () => { speak(`Hello, I'm ${S.name}.`, true); toast(`Previewing voice${S.whisper ? ' · whisper' : ''}`); };
+$('#previewVoice').onclick = () => { const profile = VOICE_AGENTS[S.voiceAgent] || VOICE_AGENTS.jarvis; speak(`Hello, I'm ${profile.label}. ${S.name}, your system is ready.`, true); toast(`Previewing ${profile.label} voice${S.whisper ? ' · whisper' : ''}`); };
 $('#vp').innerHTML = Array.from({ length: 14 }, (_, i) => `<i style="animation-delay:${i * .05}s;height:${30 + Math.sin(i) * 30 + 30}%"></i>`).join('');
 $('#enroll').onclick = () => { $('#vp').classList.add('on'); $('#vpTxt').textContent = 'Listening… (preview)'; setTimeout(() => { $('#vp').classList.remove('on'); $('#vpTxt').textContent = 'Voice print enrolled'; toast('Preview only · no voice data is stored'); }, 2200); };
 let guestT;
