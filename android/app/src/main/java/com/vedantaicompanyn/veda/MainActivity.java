@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
     private VedaAndroidBridge androidBridge;
     private ValueCallback<Uri[]> pendingFileChooser;
     private PermissionRequest pendingWebPermission;
+    private String[] pendingWebPermissionResources;
     private TextToSpeech textToSpeech;
     private SpeechRecognizer speechRecognizer;
     private String pendingRecognitionLanguage;
@@ -129,9 +130,18 @@ public class MainActivity extends Activity {
         webView.addJavascriptInterface(androidBridge, "VEDAAndroid");
         webView.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
-                // Revoke bridge access until the new page proves it is the trusted VEDA page.
+                // Revoke bridge and outstanding browser permissions when navigation begins.
                 pageTrusted = false;
                 bridgeToken = "";
+                if (pendingWebPermission != null) {
+                    pendingWebPermission.deny();
+                    pendingWebPermission = null;
+                    pendingWebPermissionResources = null;
+                }
+                if (pendingFileChooser != null) {
+                    pendingFileChooser.onReceiveValue(null);
+                    pendingFileChooser = null;
+                }
             }
             @Override public void onPageFinished(WebView view, String url) {
                 if (!isTrustedUrl(url)) return;
@@ -153,6 +163,10 @@ public class MainActivity extends Activity {
         });
         webView.setWebChromeClient(new WebChromeClient() {
             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
+                if (!pageTrusted || !isTrustedUrl(view.getUrl())) {
+                    filePathCallback.onReceiveValue(null);
+                    return false;
+                }
                 if (pendingFileChooser != null) pendingFileChooser.onReceiveValue(null);
                 pendingFileChooser = filePathCallback;
                 try {
@@ -172,13 +186,38 @@ public class MainActivity extends Activity {
                     request.deny();
                     return;
                 }
+                final String[] resources = request.getResources();
+                boolean supported = resources != null && resources.length > 0;
+                for (String resource : resources == null ? new String[0] : resources) {
+                    if (!PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)
+                            && !PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) supported = false;
+                }
+                if (!supported) {
+                    request.deny();
+                    return;
+                }
                 runOnUiThread(() -> {
-                    boolean camera = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
-                    boolean mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-                    if (camera && mic) request.grant(request.getResources());
-                    else {
+                    if (!pageTrusted || !isTrustedUrl(webView == null ? null : webView.getUrl())) {
+                        request.deny();
+                        return;
+                    }
+                    java.util.ArrayList<String> missing = new java.util.ArrayList<>();
+                    boolean wantsCamera = false, wantsMic = false;
+                    for (String resource : resources) {
+                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) wantsCamera = true;
+                        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) wantsMic = true;
+                    }
+                    if (wantsCamera && checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED)
+                        missing.add(Manifest.permission.CAMERA);
+                    if (wantsMic && checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
+                        missing.add(Manifest.permission.RECORD_AUDIO);
+                    if (missing.isEmpty()) {
+                        request.grant(resources);
+                    } else {
+                        if (pendingWebPermission != null) pendingWebPermission.deny();
                         pendingWebPermission = request;
-                        requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, 41);
+                        pendingWebPermissionResources = resources.clone();
+                        requestPermissions(missing.toArray(new String[0]), 41);
                     }
                 });
             }
@@ -287,11 +326,21 @@ public class MainActivity extends Activity {
             return;
         }
         if (requestCode == 41 && pendingWebPermission != null) {
-            boolean granted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                    && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
-            if (granted) pendingWebPermission.grant(pendingWebPermission.getResources());
-            else pendingWebPermission.deny();
+            PermissionRequest request = pendingWebPermission;
+            String[] resources = pendingWebPermissionResources == null ? new String[0] : pendingWebPermissionResources;
             pendingWebPermission = null;
+            pendingWebPermissionResources = null;
+            java.util.ArrayList<String> granted = new java.util.ArrayList<>();
+            if (pageTrusted && isTrustedUrl(webView == null ? null : webView.getUrl())) {
+                for (String resource : resources) {
+                    if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)
+                            && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) granted.add(resource);
+                    if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)
+                            && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) granted.add(resource);
+                }
+            }
+            if (granted.isEmpty()) request.deny();
+            else request.grant(granted.toArray(new String[0]));
         }
     }
 
@@ -804,6 +853,8 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        if (pendingWebPermission != null) { pendingWebPermission.deny(); pendingWebPermission = null; pendingWebPermissionResources = null; }
+        if (pendingFileChooser != null) { pendingFileChooser.onReceiveValue(null); pendingFileChooser = null; }
         if (webView != null) { webView.removeJavascriptInterface("VEDAAndroid"); webView.destroy(); }
         if (textToSpeech != null) { textToSpeech.stop(); textToSpeech.shutdown(); }
         if (speechRecognizer != null) { speechRecognizer.destroy(); speechRecognizer = null; }
