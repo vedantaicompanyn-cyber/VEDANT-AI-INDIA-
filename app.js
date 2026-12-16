@@ -1,4 +1,5 @@
 'use strict';
+// APP_STUDIO_RELEASE_TRIGGER: include the dedicated App Studio in the next Android APK.
 /* VEDA — frontend. Chat, voice, vision and the live builder talk to the backend (/api/chat).
    Phone control, WhatsApp/Instagram agents, biometric lock and screen capture of other apps
    are previews: they need a native app and are labelled as such in the UI. */
