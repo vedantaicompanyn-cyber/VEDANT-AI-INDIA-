@@ -507,9 +507,35 @@ async function speak(text, force) {
     return;
   } catch (e) {
     if (activeGeminiAudio) { try { activeGeminiAudio.pause(); } catch (x) {} activeGeminiAudio = null; }
-    // Cloud voice is the selected output engine. Never silently fall back to
-    // Android/browser TTS, which ignores the Gemini male/female voice choice.
-    toast('Gemini Cloud TTS unavailable · check server/model');
+
+    // Keep voice replies usable when the cloud TTS service is unavailable.
+    // Prefer Android's native engine in the installed app, then browser TTS.
+    try {
+      if (VEDANative && typeof VEDANative.speakText === 'function') {
+        const accepted = VEDANative.speakText(clean, language, Number(S.pitch) || 1, Number(S.speed) || 1, S.whisper ? .25 : 1);
+        if (accepted) { toast('Using device voice · cloud voice unavailable'); return; }
+      }
+    } catch (nativeError) {
+      console.warn('VEDA native speech fallback failed', nativeError);
+    }
+
+    try {
+      if ('speechSynthesis' in window && typeof SpeechSynthesisUtterance !== 'undefined') {
+        window.speechSynthesis.cancel();
+        const utterance = new SpeechSynthesisUtterance(clean);
+        utterance.lang = language;
+        utterance.rate = Math.max(.75, Math.min(1.5, Number(S.speed) || 1));
+        utterance.pitch = Math.max(.5, Math.min(2, Number(S.pitch) || 1));
+        utterance.volume = S.whisper ? .25 : 1;
+        window.speechSynthesis.speak(utterance);
+        toast('Using browser voice · cloud voice unavailable');
+        return;
+      }
+    } catch (browserError) {
+      console.warn('VEDA browser speech fallback failed', browserError);
+    }
+
+    toast('Voice unavailable · check server/model and device speech engine');
     return;
   }
 }
@@ -992,19 +1018,38 @@ function clock() { const d = new Date(); $('#clock').textContent = (d.getHours()
 function fit() { const p = $('#app'); if (innerWidth <= 440) { p.style.zoom = ''; return; } p.style.zoom = Math.min(1, (innerHeight - 40) / 844, (innerWidth - 24) / 390); }
 addEventListener('resize', fit);
 async function boot() {
-  fit(); icons(); renderPersonaMenu(); setAccent(S.accent, false); $('#personaTxt').textContent = PERSONAS[S.persona].label;
-  $('#nameIn').value = S.name; $('#wakeIn').value = S.wake; applyName(); syncOrbOpts(); syncStatus(); setState('idle'); renderHist(); renderMem(); clock(); setInterval(clock, 30000);
-  addMsg('ai', `Namaste, I'm ${S.name}. Ask me anything in Hindi, Bengali, English or Hinglish. Try “build a website for my café”.`);
-  setupCloud();
-  warmUp();
-  const app = $('#app'), wrap = $('#orbWrap'), pr = app.getBoundingClientRect(), or = wrap.getBoundingClientRect();
-  wrap.style.transition = 'none'; wrap.style.transform = `translateY(${((pr.top + pr.height / 2) - (or.top + or.height / 2)) / (+app.style.zoom || 1)}px)`;
-  requestAnimationFrame(frame);
-  setTimeout(() => $('#brand').classList.add('on'), 500);
-  $$('.line').forEach((l, i) => setTimeout(() => l.classList.add('on'), 1000 + i * 300));
-  await wait(2000);
-  wrap.style.transition = ''; wrap.style.transform = ''; app.classList.remove('boot'); $('#splash').classList.add('gone');
-  await wait(600); $('#splash').remove(); orb.classList.remove('spawn');
+  const app = $('#app');
+  const revealApp = () => {
+    if (app) app.classList.remove('boot');
+    const splash = $('#splash');
+    if (splash) splash.classList.add('gone');
+  };
+  // Never leave the navigation hidden if a startup animation or initializer fails.
+  const safetyTimer = setTimeout(revealApp, 3200);
+  try {
+    fit(); icons(); renderPersonaMenu(); setAccent(S.accent, false); $('#personaTxt').textContent = PERSONAS[S.persona].label;
+    $('#nameIn').value = S.name; $('#wakeIn').value = S.wake; applyName(); syncOrbOpts(); syncStatus(); setState('idle'); renderHist(); renderMem(); clock(); setInterval(clock, 30000);
+    addMsg('ai', `Namaste, I'm ${S.name}. Ask me anything in Hindi, Bengali, English or Hinglish. Try “build a website for my café”.`);
+    setupCloud();
+    warmUp();
+    const wrap = $('#orbWrap'), pr = app.getBoundingClientRect(), or = wrap.getBoundingClientRect();
+    wrap.style.transition = 'none'; wrap.style.transform = `translateY(${((pr.top + pr.height / 2) - (or.top + or.height / 2)) / (+app.style.zoom || 1)}px)`;
+    requestAnimationFrame(frame);
+    setTimeout(() => $('#brand').classList.add('on'), 500);
+    $('.line').forEach((l, i) => setTimeout(() => l.classList.add('on'), 1000 + i * 300));
+    await wait(2000);
+    wrap.style.transition = ''; wrap.style.transform = ''; revealApp();
+    await wait(600);
+    const splash = $('#splash');
+    if (splash) splash.remove();
+    orb.classList.remove('spawn');
+  } catch (error) {
+    console.error('VEDA startup initialization failed', error);
+    revealApp();
+    toast('VEDA started with limited initialization');
+  } finally {
+    clearTimeout(safetyTimer);
+  }
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
