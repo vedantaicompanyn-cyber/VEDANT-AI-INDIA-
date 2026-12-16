@@ -16,7 +16,21 @@ android {
     }
 }
 
+// Bundle the existing VEDA web interface inside the APK so the main screen
+// never depends on GitHub Pages being reachable at launch.
+def vedaWebRoot = rootProject.projectDir.parentFile
+def vedaWebAssets = file("$projectDir/src/main/assets/www")
+tasks.register('syncVedaWebAssets', Copy) {
+    from(vedaWebRoot) {
+        include 'index.html', 'styles.css', 'app.js', 'veda-v2.js', 'config.js'
+        include 'icon.svg', 'desk.png', 'manifest.webmanifest'
+    }
+    into(vedaWebAssets)
+}
+tasks.named('preBuild').configure { dependsOn('syncVedaWebAssets') }
+
 dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1'
     implementation platform('com.google.firebase:firebase-bom:33.7.0')
     implementation 'com.google.firebase:firebase-auth'
     implementation 'com.google.android.gms:play-services-auth:21.3.0'
