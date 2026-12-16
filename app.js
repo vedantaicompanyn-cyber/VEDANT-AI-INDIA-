@@ -118,7 +118,8 @@ async function loadCloudData(user) {
   $('#googleSignIn').hidden = true; $('#googleSignOut').hidden = false;
 }
 function setupCloud() {
-  if (!window.firebase || !firebase.apps) { cloudStatus('Cloud sync could not load. Check your internet connection.'); return; }
+  if (cloudAuth) return;
+  if (!window.firebase || !firebase.apps) { cloudStatus('Cloud sync is offline · the app is still ready to use.'); return; }
   try {
     if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
     cloudAuth = firebase.auth(); cloudDb = firebase.firestore();
@@ -133,6 +134,7 @@ function setupCloud() {
     });
   } catch (e) { console.warn(e); cloudStatus('Cloud sync setup failed.'); }
 }
+window.VEDASetupCloud = setupCloud;
 window.VEDAFirebaseNativeToken = async idToken => {
   try { await cloudAuth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(idToken)); }
   catch (e) { cloudStatus('Google sign-in failed: ' + (e.message || 'Please try again.')); }
