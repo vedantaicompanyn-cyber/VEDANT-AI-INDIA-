@@ -33,6 +33,8 @@ import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebSettings;
 import android.webkit.WebViewClient;
+import android.webkit.WebResourceResponse;
+import androidx.webkit.WebViewAssetLoader;
 import android.widget.Toast;
 import com.google.android.gms.auth.api.signin.GoogleSignIn;
 import com.google.android.gms.auth.api.signin.GoogleSignInOptions;
@@ -44,9 +46,9 @@ import com.google.firebase.auth.AuthCredential;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
-    private static final String APP_URL = "https://vedantaicompanyn-cyber.github.io/VEDANT-AI-INDIA-/";
-    private static final String APP_HOST = "vedantaicompanyn-cyber.github.io";
-    private static final String APP_PATH = "/VEDANT-AI-INDIA-";
+    private static final String APP_URL = "https://appassets.androidplatform.net/assets/www/index.html";
+    private static final String APP_HOST = "appassets.androidplatform.net";
+    private static final String APP_PATH = "/assets/www";
     private static final int BRIDGE_VERSION = 3;
     private final java.security.SecureRandom secureRandom = new java.security.SecureRandom();
     // Only the top-level VEDA page receives this token. Sandboxed preview iframes (AI-generated HTML)
@@ -121,13 +123,21 @@ public class MainActivity extends Activity {
         webSettings.setDomStorageEnabled(true);
         webSettings.setAllowFileAccess(false);
         webSettings.setMediaPlaybackRequiresUserGesture(false);
-        // VEDA's UI and logic are hosted on GitHub Pages, not bundled in the APK.
-        // Bypass stale WebView cache so newly deployed app.js / veda-v2.js load on launch.
-        webSettings.setCacheMode(WebSettings.LOAD_NO_CACHE);
-        webView.clearCache(true);
+        // The UI is packaged in the APK. Keep normal caching for remote optional
+        // services while the app shell and main screens remain available offline.
+        webSettings.setCacheMode(WebSettings.LOAD_DEFAULT);
+        final WebViewAssetLoader assetLoader = new WebViewAssetLoader.Builder()
+                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+                .build();
         androidBridge = new VedaAndroidBridge();
         webView.addJavascriptInterface(androidBridge, "VEDAAndroid");
         webView.setWebViewClient(new WebViewClient() {
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                return assetLoader.shouldInterceptRequest(request.getUrl());
+            }
+            @Override public WebResourceResponse shouldInterceptRequest(WebView view, String url) {
+                return assetLoader.shouldInterceptRequest(Uri.parse(url));
+            }
             @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
                 // Revoke bridge access until the new page proves it is the trusted VEDA page.
                 pageTrusted = false;
