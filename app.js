@@ -1109,6 +1109,14 @@ function stopClock() {
 function fit() { const p = $('#app'); if (innerWidth <= 440) { p.style.zoom = ''; return; } p.style.zoom = Math.min(1, (innerHeight - 40) / 844, (innerWidth - 24) / 390); }
 addEventListener('resize', fit);
 async function boot() {
+  // Fail-safe: never leave the main controls hidden if optional startup work fails.
+  const revealAppShell = () => {
+    const root = $('#app');
+    if (root) root.classList.remove('boot');
+    const splash = $('#splash');
+    if (splash) splash.classList.add('gone');
+  };
+  const bootRevealFallback = setTimeout(revealAppShell, 3200);
   fit(); icons(); renderPersonaMenu(); setAccent(S.accent, false); $('#personaTxt').textContent = PERSONAS[S.persona].label;
   $('#nameIn').value = S.name; $('#wakeIn').value = S.wake; applyName(); syncOrbOpts(); syncStatus(); setState('idle'); renderHist(); renderMem(); startClock();
   addMsg('ai', `Namaste, I'm ${S.name}. Ask me anything in Hindi, Bengali, English or Hinglish. Try “build a website for my café”.`);
@@ -1120,6 +1128,7 @@ async function boot() {
   setTimeout(() => $('#brand').classList.add('on'), 500);
   $$('.line').forEach((l, i) => setTimeout(() => l.classList.add('on'), 1000 + i * 300));
   await wait(2000);
+  clearTimeout(bootRevealFallback);
   wrap.style.transition = ''; wrap.style.transform = ''; app.classList.remove('boot'); $('#splash').classList.add('gone');
   await wait(600); $('#splash').remove(); orb.classList.remove('spawn');
 }
