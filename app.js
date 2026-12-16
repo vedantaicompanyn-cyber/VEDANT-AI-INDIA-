@@ -690,11 +690,21 @@ chatIn.oninput = () => { $('#sendBtn').disabled = inFlight || !chatIn.value.trim
 $('#composer').onsubmit = e => { e.preventDefault(); const v = chatIn.value.trim(); if (!v || inFlight) return; chatIn.value = ''; $('#sendBtn').disabled = true; sendChat(v); };
 $$('#chatChips .chip').forEach(c => c.onclick = () => sendChat(c.dataset.p));
 
-const isBuild = t => /(build|create|make|generate|design|develop|banao|bana do|banado).{0,60}(website|web site|web page|webpage|landing page|\bapp\b|calculator|game|portfolio|dashboard|tracker|todo|to-do)/i.test(t);
+const isBuild = t => /(build|create|make|generate|design|develop|banao|bana do|banado).{0,80}(website|web site|web page|webpage|landing page|\\bapp\\b|calculator|game|portfolio|dashboard|tracker|todo|to-do)/i.test(t);
+const isAppBuild = t => /(\\bapp\\b|calculator|game|dashboard|tracker|todo|to-do)/i.test(t) && !/(website|web site|webpage|web page|landing page|portfolio)/i.test(t);
 function extractHtml(reply) {
-  let m = reply.match(/```html\s*([\s\S]*?)```/i) || reply.match(/```html\s*([\s\S]*)$/i);
-  const code = m ? m[1].trim() : (/^\s*<!doctype html|^\s*<html/i.test(reply) ? reply.trim() : '');
-  return /<[a-z!][\s\S]*>/i.test(code) ? code : '';
+  if (typeof reply !== 'string') return '';
+  const blocks = [...reply.matchAll(/```(?:html|htm|javascript|js|jsx|tsx)?\\s*([\\s\\S]*?)```/gi)];
+  for (const block of blocks) {
+    const code = (block[1] || '').trim();
+    if (/<html[\\s>]|<!doctype\\s+html|<body[\\s>]/i.test(code)) return code;
+  }
+  const start = reply.search(/<!doctype\\s+html|<html[\\s>]/i);
+  if (start >= 0) {
+    const code = reply.slice(start).trim();
+    if (/<\\/html\\s*>/i.test(code)) return code;
+  }
+  return '';
 }
 async function sendChat(text, opt = {}) {
   if (inFlight) return; go('chat');
@@ -705,8 +715,9 @@ async function sendChat(text, opt = {}) {
   msgs.appendChild(ty); msgs.scrollTop = msgs.scrollHeight;
   try {
     const build = isBuild(text);
+    const appBuild = build && isAppBuild(text);
     if (build && S.engine === 'cloud' && typeof isMultiTask === 'function' && isMultiTask(text)) { ty.remove(); await runMultiAgent(text); return; }
-    const reply = await ask(text, { mode: build ? 'build' : 'chat' });
+    const reply = await ask(text, { mode: appBuild ? 'app' : build ? 'build' : 'chat' });
     ty.remove();
     const html = build ? extractHtml(reply) : '';
     if (html) { addMsg('ai', reply.replace(/```[\s\S]*?(```|$)/g, '').trim() || 'Here is your build. Preview it below, or download the code.'); addBuilder(html, text); }
