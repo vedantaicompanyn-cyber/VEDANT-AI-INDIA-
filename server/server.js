@@ -304,7 +304,8 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readJson(req);
       const text = typeof body?.text === "string" ? body.text.trim() : "";
-      const voice = body?.voice === "female" ? "Sulafat" : body?.voice === "male" ? "Charon" : "";
+      const allowedVoices = new Set(["Achernar","Achird","Algenib","Algieba","Alnilam","Aoede","Autonoe","Callirrhoe","Charon","Despina","Enceladus","Erinome","Fenrir","Gacrux","Iapetus","Kore","Laomedeia","Leda","Orus","Puck","Pulcherrima","Rasalgethi","Sadachbia","Sadaltager","Schedar","Sulafat","Umbriel","Vindemiatrix","Zephyr","Zubenelgenubi"]);
+      const voice = typeof body?.voice === "string" && allowedVoices.has(body.voice) ? body.voice : "";
       if (!text || text.length > 1800 || !voice) return send(res, 400, { error: "Invalid speech request." });
 
       // Gemini 3.8 TTS uses the Interactions API, not the legacy generateContent audio schema.
