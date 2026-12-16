@@ -811,7 +811,7 @@ $('#sheetBody').addEventListener('click', async e => {
     if (!notice || !notice.text.trim()) { toast('No message text available to draft a reply'); return; }
     waReplyButton.disabled = true; waReplyButton.textContent = 'Drafting…';
     try {
-      const draft = await ask('Draft a concise, natural WhatsApp reply to this incoming message. Match its language and tone. Do not claim to have sent anything. Output only the reply. Sender: ' + notice.title + '\\nIncoming message: ' + notice.text, { source: 'chat', noHistory: true });
+      const draft = await ask('Draft a concise, natural WhatsApp reply to this incoming message. Match its language and tone. Do not claim to have sent anything. Output only the reply. Sender: ' + notice.title + '\nIncoming message: ' + notice.text, { source: 'chat', noHistory: true });
       if (!draft || !draft.trim()) throw new Error('No reply draft was generated');
       $('#waSend').click();
       const box = $('#waMsg');
