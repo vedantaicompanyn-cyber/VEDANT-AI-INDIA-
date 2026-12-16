@@ -74,6 +74,28 @@
       </div>
     </section>
 
+    <!-- APP STUDIO -->
+    <section class="screen" id="appstudio" aria-label="App Builder Studio">
+      <div class="appstudio-head">
+        <button class="ibtn glass" id="appStudioBack" aria-label="Back to tools"><i data-lucide="arrow-left"></i></button>
+        <div><p class="mono appstudio-kicker">VEDA · APP STUDIO</p><h2>Build your app</h2></div>
+      </div>
+      <p class="appstudio-note">Describe your idea. VEDA will create an interactive app prototype with a live preview and downloadable HTML code.</p>
+      <label class="appstudio-label" for="appIdea">What app should I create?</label>
+      <textarea class="field appidea" id="appIdea" rows="4" placeholder="Example: Create an expense tracker with income, expenses, categories and monthly summary…"></textarea>
+      <button class="btn primary appbuild-btn" id="appBuildStart"><i data-lucide="sparkles"></i>Build my app</button>
+      <div class="appbuild-status" id="appBuildStatus" role="status" aria-live="polite" hidden>
+        <span class="appbuild-spinner"></span><div><b id="appBuildStatusTitle">Creating your app…</b><small id="appBuildStatusText">Planning screens and interactions</small></div>
+      </div>
+      <div class="appbuild-result" id="appBuildResult" hidden>
+        <div class="appresult-head"><div><p class="mono appstudio-kicker">BUILD COMPLETE</p><h3 id="appBuildName">Your app is ready</h3></div><span class="appready"><i data-lucide="check-circle-2"></i>Ready</span></div>
+        <div class="appresult-tabs"><button class="on" data-appview="preview">Preview</button><button data-appview="code">Code</button></div>
+        <div class="appresult-frame"><iframe id="appPreview" title="Generated app preview" sandbox="allow-scripts"></iframe><pre id="appCode" class="mono" hidden></pre></div>
+        <div class="appresult-actions"><button class="btn primary grow" id="appDownload"><i data-lucide="download"></i>Download app code</button><button class="btn" id="appCopy" aria-label="Copy app code"><i data-lucide="copy"></i></button></div>
+        <p class="note">This is a browser-runnable HTML app prototype, not a compiled Android APK.</p>
+      </div>
+    </section>
+
     <!-- CHAT -->
     <section class="screen" id="chat" aria-label="Chat">
       <div class="msgs" id="msgs" aria-live="polite"></div>
@@ -124,7 +146,7 @@
 
       <h2 class="sec mono">AI Agents</h2>
       <div class="grid2">
-        <button class="agent glass" data-agent="Create an expense tracker app"><div class="ic"><i data-lucide="smartphone"></i></div><div class="foot"><div><h4>App Builder</h4><p>Idea to working app</p></div><span class="go"><i data-lucide="arrow-up-right"></i></span></div></button>
+        <button class="agent glass" id="appBuilderBtn"><div class="ic"><i data-lucide="smartphone"></i></div><div class="foot"><div><h4>App Builder</h4><p>Idea to working app</p></div><span class="go"><i data-lucide="arrow-up-right"></i></span></div></button>
         <button class="agent glass" data-agent="Build a website for my photography studio and write an Instagram launch post"><div class="ic"><i data-lucide="globe"></i></div><div class="foot"><div><h4>Website Maker</h4><p>Agent team + live preview</p></div><span class="go"><i data-lucide="arrow-up-right"></i></span></div></button>
         <button class="agent glass" data-agent="Help me debug this code: TypeError undefined is not a function"><div class="ic"><i data-lucide="code"></i></div><div class="foot"><div><h4>Coding Assistant</h4><p>Debug, explain, refactor</p></div><span class="go"><i data-lucide="arrow-up-right"></i></span></div></button>
         <button class="agent glass" data-agent="Explain photosynthesis step by step for my exam"><div class="ic"><i data-lucide="graduation-cap"></i></div><div class="foot"><div><h4>Study &amp; Research</h4><p>Notes, summaries, quizzes</p></div><span class="go"><i data-lucide="arrow-up-right"></i></span></div></button>
