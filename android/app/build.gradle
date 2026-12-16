@@ -22,7 +22,7 @@ def vedaWebRoot = rootProject.projectDir.parentFile
 def vedaWebAssets = file("$projectDir/src/main/assets/www")
 tasks.register('syncVedaWebAssets', Copy) {
     from(vedaWebRoot) {
-        include 'index.html', 'styles.css', 'app.js', 'veda-v2.js', 'config.js'
+        include 'index.html', 'styles.css', 'app.js', 'veda-v2.js', 'navigation.js', 'config.js'
         include 'icon.svg', 'desk.png', 'manifest.webmanifest'
     }
     into(vedaWebAssets)
