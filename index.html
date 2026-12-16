@@ -150,6 +150,16 @@
     </section>
   </main>
 
+  <section class="app-workspace" id="appWorkspace" aria-label="VEDA App Builder" aria-hidden="true">
+    <header class="aw-head"><button class="ibtn glass" id="awBack" aria-label="Back"><i data-lucide="arrow-left"></i></button><div><b>VEDA APP STUDIO</b><small>Idea → Working app</small></div><span class="aw-status" id="awStatus">READY</span></header>
+    <div class="aw-content">
+      <div class="aw-intro" id="awIntro"><div class="aw-orb"><i data-lucide="sparkles"></i></div><h2>What shall we build?</h2><p>Describe your app. VEDA will design, build and prepare a live preview.</p></div>
+      <form class="aw-prompt glass" id="awForm"><textarea id="awPrompt" rows="3" maxlength="2400" placeholder="Example: Create a shopping app with product search, cart and checkout…" required></textarea><div class="aw-form-foot"><span>Describe the screens and features you need</span><button class="btn primary" id="awBuild" type="submit"><i data-lucide="wand-sparkles"></i>Build app</button></div></form>
+      <div class="aw-progress glass" id="awProgress" hidden><div class="aw-progress-title"><i data-lucide="cpu"></i><b id="awProgressTitle">Understanding your idea</b><span id="awPercent">0%</span></div><div class="aw-track"><i id="awBar"></i></div><ol id="awSteps"><li>Understanding your idea</li><li>Designing app screens</li><li>Writing interactive code</li><li>Preparing live preview</li><li>Checking app output</li></ol></div>
+      <section class="aw-result" id="awResult" hidden><div class="aw-result-head"><div><span class="aw-kicker">BUILD COMPLETE</span><h2 id="awAppName">Your app</h2><p id="awAppDesc">Preview and test your app below.</p></div><span class="aw-ready"><i data-lucide="check-circle-2"></i> Ready</span></div><div class="aw-preview glass"><div class="aw-preview-bar"><span></span><span></span><span></span><b>LIVE PREVIEW</b></div><iframe id="awFrame" title="Generated app preview" sandbox="allow-scripts"></iframe></div><div class="aw-actions"><button class="btn primary grow" id="awDownload"><i data-lucide="download"></i>Download app</button><button class="btn" id="awCopy"><i data-lucide="copy"></i>Copy code</button></div><div class="aw-share glass"><div><b>App link</b><small id="awLinkText">Public link will be available after publishing.</small></div><button class="btn" id="awLink" disabled><i data-lucide="link"></i>Copy link</button></div><button class="btn aw-again" id="awNew"><i data-lucide="plus"></i>Build another app</button></section>
+      <p class="aw-note">Preview runs securely inside VEDA. Download creates a browser-ready HTML app; public hosting and Android APK publishing are separate steps.</p>
+    </div>
+  </section>
   <!-- Dock -->
   <nav class="dock glass" aria-label="Primary">
     <button class="dbtn" data-tab="home" aria-current="page"><i data-lucide="house"></i>Home</button>
