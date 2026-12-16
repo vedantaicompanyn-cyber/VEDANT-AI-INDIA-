@@ -193,7 +193,7 @@ function send(res, status, payload) {
 function applyCors(req, res) {
   const origin = req.headers.origin;
   if (!origin) return true;
-  if (allowedOrigins.includes(origin)) {
+  if (allowedOrigins.includes(origin) || origin === "https://appassets.androidplatform.net") {
     res.setHeader("Access-Control-Allow-Origin", origin);
     res.setHeader("Vary", "Origin");
     res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
