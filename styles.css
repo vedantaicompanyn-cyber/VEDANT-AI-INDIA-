@@ -441,3 +441,33 @@ select.field option{background:#101118;color:#fff}
 .arow span:last-child{overflow-wrap:anywhere}
 .arow.ok span:first-child{color:var(--accent)}
 .arow.bad span:first-child{color:#ff6b6b}
+
+/* ---- App Studio: dedicated app-building workspace ---- */
+#appstudio{padding:10px 16px 110px}
+.appstudio-head{display:flex;align-items:center;gap:12px;margin:2px 0 14px}
+.appstudio-head h2{font-size:21px;font-weight:600;margin-top:2px}
+.appstudio-kicker{font-size:9.5px;letter-spacing:.16em;color:var(--accent)}
+.appstudio-note{font-size:12.5px;line-height:1.55;color:var(--muted);margin:0 2px 18px}
+.appstudio-label{display:block;font-size:12px;color:var(--muted);margin:0 2px 7px}
+.appidea{height:112px!important;resize:vertical;line-height:1.5;padding:12px!important;background:rgba(255,255,255,.045)}
+.appbuild-btn{width:100%;margin-top:12px;min-height:46px}
+.appbuild-btn:disabled{opacity:.55}
+.appbuild-status{display:flex;align-items:center;gap:12px;padding:14px;border:1px solid var(--rim);border-radius:18px;background:var(--glass);margin-top:16px}
+.appbuild-status>div{display:flex;flex-direction:column;gap:3px}
+.appbuild-status b{font-size:13px;font-weight:500}
+.appbuild-status small{font-size:11px;color:var(--muted);line-height:1.4}
+.appbuild-spinner{width:22px;height:22px;border:2px solid rgba(var(--a),.2);border-top-color:var(--accent);border-radius:50%;animation:appspin .8s linear infinite;flex-shrink:0}
+@keyframes appspin{to{transform:rotate(360deg)}}
+.appbuild-result{margin-top:18px;border:1px solid var(--rim);border-radius:22px;overflow:hidden;background:var(--glass)}
+.appresult-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:13px}
+.appresult-head h3{font-size:15px;font-weight:600;margin-top:3px;overflow-wrap:anywhere}
+.appready{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--accent);white-space:nowrap}
+.appready .lucide{width:14px;height:14px}
+.appresult-tabs{display:flex;gap:4px;padding:4px;margin:0 12px 10px;border-radius:12px;background:rgba(255,255,255,.04)}
+.appresult-tabs button{flex:1;padding:7px;border-radius:9px;font-size:11.5px;color:var(--muted)}
+.appresult-tabs button.on{background:var(--glass-2);color:var(--text)}
+.appresult-frame{height:330px;background:#fff;overflow:hidden}
+.appresult-frame iframe{width:100%;height:100%;border:0;background:#fff}
+.appresult-frame pre{height:100%;overflow:auto;padding:12px;background:#090a0e;color:#dce4ef;font-size:10px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.appresult-actions{display:flex;gap:8px;padding:12px}
+.appbuild-result>.note{padding:0 12px 12px;margin:0}
