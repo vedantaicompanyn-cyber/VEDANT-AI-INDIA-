@@ -2,11 +2,12 @@ import http from "node:http";
 
 const PORT = Number(process.env.PORT || 3000);
 const API_KEY = process.env.GEMINI_API_KEY;
-const MODEL = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
 const TTS_MODEL = process.env.GEMINI_TTS_MODEL || "gemini-3.8-flash-tts";
 const API_BASE = (process.env.GEMINI_API_BASE || "https://generativelanguage.googleapis.com/v1beta").replace(/\/+$/, "");
-const THINKING_BUDGET = process.env.GEMINI_THINKING_BUDGET === undefined || process.env.GEMINI_THINKING_BUDGET === ""
-  ? null : Number(process.env.GEMINI_THINKING_BUDGET);
+const DEFAULT_THINKING_LEVEL = (process.env.GEMINI_THINKING_LEVEL || "LOW").toUpperCase();
+const VALID_THINKING_LEVELS = new Set(["MINIMAL", "LOW", "MEDIUM", "HIGH"]);
+const SAFE_THINKING_LEVEL = VALID_THINKING_LEVELS.has(DEFAULT_THINKING_LEVEL) ? DEFAULT_THINKING_LEVEL : "LOW";
 const allowedOrigins = (process.env.ALLOWED_ORIGINS || "")
   .split(",").map(value => value.trim()).filter(Boolean);
 
@@ -362,13 +363,14 @@ const server = http.createServer(async (req, res) => {
 
   try {
     const chat = parseChat(await readJson(req));
+    // Gemini 3 models use thinkingLevel; the legacy thinkingBudget field is deprecated.
+    // Reserve more reasoning for coding/building/research and keep spoken chat responsive.
+    const heavyMode = ["build", "app", "code", "research", "study"].includes(chat.mode);
+    const thinkingLevel = heavyMode ? "MEDIUM" : (chat.source === "voice" ? "MINIMAL" : SAFE_THINKING_LEVEL);
     const generationConfig = {
-      temperature: chat.mode === "build" || chat.mode === "app" ? 0.75 : chat.mode === "code" ? 0.25 : chat.mode === "research" ? 0.35 : 0.55,
-      maxOutputTokens: chat.mode === "build" || chat.mode === "app" ? 8192 : chat.mode === "research" ? 4096 : chat.mode === "study" || chat.mode === "code" ? 3072 : chat.source === "voice" ? 500 : 1200
+      maxOutputTokens: chat.mode === "build" || chat.mode === "app" ? 8192 : chat.mode === "research" ? 4096 : chat.mode === "study" || chat.mode === "code" ? 3072 : chat.source === "voice" ? 500 : 1200,
+      thinkingConfig: { thinkingLevel }
     };
-    if (THINKING_BUDGET !== null && Number.isFinite(THINKING_BUDGET)) {
-      generationConfig.thinkingConfig = { thinkingBudget: THINKING_BUDGET };
-    }
 
     const callGemini = (withTools) => fetch(
       `${API_BASE}/models/${encodeURIComponent(MODEL)}:generateContent`,
