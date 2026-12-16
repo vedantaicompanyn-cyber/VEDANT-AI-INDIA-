@@ -20,8 +20,7 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
         String sender = title == null ? "WhatsApp" : title.toString().trim();
         if (body.isEmpty()) return;
         try {
-            android.content.SharedPreferences prefs = getSharedPreferences("wa_notifications", MODE_PRIVATE);
-            JSONArray old = new JSONArray(prefs.getString("items", "[]"));
+            JSONArray old = new JSONArray(WhatsAppStore.read(this));
             JSONArray next = new JSONArray();
             JSONObject item = new JSONObject();
             item.put("title", sender.substring(0, Math.min(sender.length(), 120)));
@@ -32,7 +31,7 @@ public class WhatsAppNotificationListener extends NotificationListenerService {
                 JSONObject previous = old.optJSONObject(i);
                 if (previous != null && !(previous.optString("title").equals(sender) && previous.optString("text").equals(body))) next.put(previous);
             }
-            prefs.edit().putString("items", next.toString()).apply();
+            WhatsAppStore.write(this, next.toString());
         } catch (Exception ignored) { }
     }
 }
