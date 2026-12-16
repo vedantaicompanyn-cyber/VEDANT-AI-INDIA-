@@ -304,8 +304,19 @@ const server = http.createServer(async (req, res) => {
     try {
       const body = await readJson(req);
       const text = typeof body?.text === "string" ? body.text.trim() : "";
-      const allowedVoices = new Set(["Achernar","Achird","Algenib","Algieba","Alnilam","Aoede","Autonoe","Callirrhoe","Charon","Despina","Enceladus","Erinome","Fenrir","Gacrux","Iapetus","Kore","Laomedeia","Leda","Orus","Puck","Pulcherrima","Rasalgethi","Sadachbia","Sadaltager","Schedar","Sulafat","Umbriel","Vindemiatrix","Zephyr","Zubenelgenubi"]);
-      const voice = typeof body?.voice === "string" && allowedVoices.has(body.voice) ? body.voice : "";
+      const voiceStyles = {
+        Charon: "calm, precise, formal, composed, with measured pacing",
+        Aoede: "bright, quick, confident, friendly and energetic",
+        Kore: "crisp, firm, concise, alert and professional",
+        Sadaltager: "thoughtful, measured, analytical, gentle and articulate",
+        Algenib: "deep-sounding, gravelly, controlled and authoritative",
+        Callirrhoe: "youthful, clear, upbeat and helpful",
+        Gacrux: "mature, warm, refined and reassuring",
+        Zephyr: "bright, intelligent, focused and agile",
+        Orus: "direct, even-paced, dry-humoured and efficient",
+        Despina: "smooth, cool, controlled and precise"
+      };
+      const voice = typeof body?.voice === "string" && Object.hasOwn(voiceStyles, body.voice) ? body.voice : "";
       if (!text || text.length > 1800 || !voice) return send(res, 400, { error: "Invalid speech request." });
 
       // Gemini 3.8 TTS uses the Interactions API, not the legacy generateContent audio schema.
@@ -316,7 +327,7 @@ const server = http.createServer(async (req, res) => {
           model: TTS_MODEL,
           input: [{
             type: "user_input",
-            content: [{ type: "text", text }]
+            content: [{ type: "text", text, annotations: [{ type: "speech_metadata", style: voiceStyles[voice] }] }]
           }],
           response_format: { type: "audio" },
           generation_config: { speech_config: [{ voice }] }
