@@ -893,21 +893,44 @@ $('#addMem').onclick = () => { if (MEM.length >= 20) return toast('Memory is ful
 $$('[data-htab]').forEach(b => b.onclick = () => { $$('[data-htab]').forEach(x => x.setAttribute('aria-selected', x === b)); $('#logsPane').hidden = b.dataset.htab !== 'logs'; $('#memPane').hidden = b.dataset.htab !== 'mem'; });
 
 /* ---------- camera vision (live with Gemini; demo scene when no camera) ---------- */
-let stream = null, visTimer, liveCam = false;
+let stream = null, visTimer, liveCam = false, visionSession = 0, visionAskId = 0;
+function stopVisionCamera() {
+  visionSession++;
+  visionAskId++;
+  if (stream) { stream.getTracks().forEach(track => track.stop()); stream = null; }
+  const video = $('#video');
+  if (video) { video.pause(); video.srcObject = null; video.hidden = true; }
+  liveCam = false;
+}
 function grabFrame(source, w, h) {
   const max = 900, k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
   c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
   return { mime: 'image/jpeg', data: c.toDataURL('image/jpeg', .8).split(',')[1] };
 }
 async function openVision() {
+  stopVisionCamera();
+  const session = visionSession;
   const ov = $('#vision'); ov.classList.add('show'); ov.setAttribute('aria-hidden', 'false'); $('#visAns').textContent = 'Starting camera…';
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
-    const v = $('#video'); v.srcObject = stream; v.hidden = false; $('#demoImg').hidden = true; liveCam = true;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) throw new Error('Camera access is unavailable in this browser.');
+    const nextStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' } }, audio: false });
+    if (session !== visionSession || !ov.classList.contains('show')) {
+      nextStream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    stream = nextStream;
+    const v = $('#video'); v.srcObject = stream; v.hidden = false;
+    try { await v.play(); } catch (playError) { console.warn('Camera preview playback did not start', playError); }
+    if (session !== visionSession || !ov.classList.contains('show')) { stopVisionCamera(); return; }
+    $('#demoImg').hidden = true; liveCam = true;
     $('#demoTag').textContent = 'LIVE CAMERA'; $('#objTag').textContent = 'AI · Gemini'; $('#ret').classList.remove('scanning');
-    $$('#vision .det').forEach(d => d.classList.remove('on')); $('#visAns').textContent = 'Point at something and tap a question, or press the shutter.';
+    $('#vision .det').forEach(d => d.classList.remove('on')); $('#visAns').textContent = 'Point at something and tap a question, or press the shutter.';
   } catch (e) {
-    liveCam = false; $('#demoImg').hidden = false; $('#video').hidden = true; $('#demoTag').textContent = 'DEMO SCENE'; $('#objTag').textContent = 'AI · Demo'; scanVision();
+    if (session !== visionSession || !ov.classList.contains('show')) return;
+    stopVisionCamera();
+    $('#demoImg').hidden = false; $('#video').hidden = true; $('#demoTag').textContent = 'DEMO SCENE'; $('#objTag').textContent = 'AI · Demo';
+    $('#visAns').textContent = 'Camera unavailable. Showing demo scene instead.';
+    scanVision();
   }
 }
 function scanVision() {
@@ -917,20 +940,37 @@ function scanVision() {
 const VQP = { what: 'What is in this image? Answer briefly.', read: 'Read out any text visible in this image.', translate: 'Translate any text in this image into Hindi.', remind: 'In one short line, what should I remember or do based on this image?', look: 'Describe what you see in two short sentences.' };
 const VQDEMO = { what: 'A matte ceramic mug next to a ruled notebook with handwritten notes.', read: 'The sticky note says: “Call Mom 7 PM”.', translate: 'हिंदी में: “शाम 7 बजे मम्मी को फ़ोन करना है।”', remind: 'Call Mom today at 7:00 PM', look: 'A tidy desk with a mug, a notebook and a sticky note.' };
 async function askVision(key) {
+  const session = visionSession, requestId = ++visionAskId;
   const el = $('#visAns'); el.textContent = 'Thinking…';
   try {
     let ans;
     if (liveCam) { const v = $('#video'); if (!v.videoWidth) throw new Error('The camera is not ready yet.'); ans = await ask(VQP[key], { source: 'voice', noHistory: true, image: grabFrame(v, v.videoWidth, v.videoHeight) }); }
     else { await wait(500); ans = VQDEMO[key]; }
+    if (session !== visionSession || requestId !== visionAskId || !$('#vision').classList.contains('show')) return;
     el.textContent = ans; speak(ans);
     if (key === 'remind') { MEM.unshift({ id: makeId(), tag: 'Note', text: ans.slice(0, 200), ts: Date.now() }); MEM = MEM.slice(0, 20); saveMem(); renderMem(); toast('Saved to Smart Memory'); }
-  } catch (e) { el.textContent = friendlyError(e); }
+  } catch (e) {
+    if (session === visionSession && requestId === visionAskId && $('#vision').classList.contains('show')) el.textContent = friendlyError(e);
+  }
 }
 $$('[data-vq]').forEach(b => b.onclick = () => askVision(b.dataset.vq));
 $('#shutter').onclick = () => liveCam ? askVision('look') : scanVision();
-function closeOverlay(id) { const ov = $('#' + id); ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true'); if (id === 'vision' && stream) { stream.getTracks().forEach(tr => tr.stop()); stream = null; liveCam = false; } }
+function closeOverlay(id) {
+  const ov = $('#' + id); ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true');
+  if (id === 'vision') { clearTimeout(visTimer); stopVisionCamera(); }
+}
 $$('[data-close]').forEach(b => b.onclick = () => closeOverlay(b.dataset.close));
 $('#visionBtn').onclick = openVision;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && stream) {
+    stopVisionCamera();
+    if ($('#vision').classList.contains('show')) {
+      $('#demoImg').hidden = false; $('#video').hidden = true;
+      $('#demoTag').textContent = 'CAMERA PAUSED'; $('#objTag').textContent = 'AI · Demo';
+      $('#visAns').textContent = 'Camera paused while VEDA is in the background. Reopen Camera Vision to continue.';
+    }
+  }
+});
 
 /* ---------- screen read (demo capture, or upload a real screenshot) ---------- */
 let srImage = null;
