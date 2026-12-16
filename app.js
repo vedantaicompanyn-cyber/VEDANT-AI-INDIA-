@@ -884,7 +884,17 @@ $('#sheetBody').addEventListener('click', async e => {
     window.location.href = 'https://wa.me/' + number + '?text=' + encodeURIComponent(message);
   }
 });
-$$('[data-agent]').forEach(b => b.onclick = () => { go('chat'); setTimeout(() => sendChat(b.dataset.agent), 350); });
+$('[data-agent]').forEach(b => b.onclick = () => {
+  const isAppBuilder = b.querySelector('h4')?.textContent.trim() === 'App Builder';
+  go('chat');
+  if (isAppBuilder) {
+    chatIn.placeholder = 'Describe the app you want to build…';
+    chatIn.focus();
+    toast('App Builder ready · Enter your app idea');
+    return; // Never auto-send a sample prompt or create an app on opening.
+  }
+  setTimeout(() => sendChat(b.dataset.agent), 350);
+});
 
 /* ---------- history & memory (stored on this device) ---------- */
 function addHistory(k, t, s) {
