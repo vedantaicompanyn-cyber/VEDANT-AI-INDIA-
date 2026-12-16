@@ -829,7 +829,67 @@ $('#sheetBody').addEventListener('click', async e => {
     window.location.href = 'https://wa.me/' + number + '?text=' + encodeURIComponent(message);
   }
 });
-$$('[data-agent]').forEach(b => b.onclick = () => { go('chat'); setTimeout(() => sendChat(b.dataset.agent), 350); });
+$('[data-agent]').forEach(b => b.onclick = () => { go('chat'); setTimeout(() => sendChat(b.dataset.agent), 350); });
+
+$('#appStudioBack').onclick = () => go('tools');
+$('#appBuilderBtn').onclick = () => {
+  closeAll();
+  go('appstudio');
+  $('#appBuildResult').hidden = true;
+  $('#appBuildStatus').hidden = true;
+  $('#appIdea').focus();
+};
+let builtAppHtml = '';
+$('#appBuildStart').onclick = async () => {
+  const idea = ($('#appIdea').value || '').trim();
+  if (!idea) { toast('First describe the app you want to build'); $('#appIdea').focus(); return; }
+  if (S.engine !== 'cloud') { toast('Switch to Gemini cloud to build an app'); return; }
+  const btn = $('#appBuildStart'), status = $('#appBuildStatus');
+  btn.disabled = true; status.hidden = false; $('#appBuildResult').hidden = true;
+  $('#appBuildStatusTitle').textContent = 'Creating your app…';
+  $('#appBuildStatusText').textContent = 'Planning screens and interactions';
+  try {
+    await wait(350);
+    $('#appBuildStatusText').textContent = 'Generating app layout and working features';
+    const reply = await ask(idea, { mode: 'app' });
+    const generated = extractHtml(reply);
+    if (!generated) throw new Error('The builder did not return a complete HTML app. Please try describing the app more clearly.');
+    builtAppHtml = generated;
+    $('#appPreview').srcdoc = generated;
+    $('#appCode').textContent = generated;
+    $('#appBuildName').textContent = idea.length > 34 ? idea.slice(0, 34) + '…' : idea;
+    $('#appBuildStatusTitle').textContent = 'Your app is ready';
+    $('#appBuildStatusText').textContent = 'Live preview created successfully';
+    $('#appBuildResult').hidden = false;
+    $('#appBuildStatus').hidden = true;
+    addHistory('chat', 'App Builder: ' + idea, 'Created an interactive HTML app prototype.');
+    toast('App created · preview is ready');
+    $('#appBuildResult').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch (err) {
+    $('#appBuildStatusTitle').textContent = 'Could not finish the build';
+    $('#appBuildStatusText').textContent = friendlyError(err);
+    toast(friendlyError(err));
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '<i data-lucide="sparkles"></i>Build my app';
+    icons();
+  }
+};
+$('#appstudio').addEventListener('click', e => {
+  const tab = e.target.closest('[data-appview]');
+  if (!tab) return;
+  $('#appstudio [data-appview]').forEach(x => x.classList.toggle('on', x === tab));
+  const code = tab.dataset.appview === 'code';
+  $('#appPreview').hidden = code;
+  $('#appCode').hidden = !code;
+});
+$('#appDownload').onclick = () => {
+  if (!builtAppHtml) return;
+  const name = ($('#appBuildName').textContent || 'veda-app').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 36) || 'veda-app';
+  download(name + '.html', builtAppHtml, 'text/html');
+};
+$('#appCopy').onclick = () => { if (builtAppHtml) copy(builtAppHtml); };
+
 
 /* ---------- history & memory (stored on this device) ---------- */
 function addHistory(k, t, s) {
