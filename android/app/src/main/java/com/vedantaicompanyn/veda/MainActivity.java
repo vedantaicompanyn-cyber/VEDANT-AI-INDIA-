@@ -62,6 +62,8 @@ public class MainActivity extends Activity {
     private TextToSpeech textToSpeech;
     private SpeechRecognizer speechRecognizer;
     private String pendingRecognitionLanguage;
+    private int speechSessionId = 0;
+    private int pendingRecognitionSessionId = 0;
     private boolean ttsReady = false;
     private static final int GOOGLE_SIGN_IN_REQUEST = 44;
     private FirebaseAuth firebaseAuth;
@@ -272,9 +274,12 @@ public class MainActivity extends Activity {
             return;
         }
         if (requestCode == 45) {
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                startNativeRecognition(pendingRecognitionLanguage);
-            } else {
+            int sessionId = pendingRecognitionSessionId;
+            pendingRecognitionSessionId = 0;
+            if (sessionId != 0 && sessionId == speechSessionId
+                    && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                startNativeRecognition(pendingRecognitionLanguage, sessionId);
+            } else if (sessionId == speechSessionId && sessionId != 0) {
                 notifyWebSpeechError("not-allowed");
             }
             return;
@@ -315,7 +320,8 @@ public class MainActivity extends Activity {
                 "window.VEDANativeSpeechError && window.VEDANativeSpeechError(" + org.json.JSONObject.quote(error) + ")", null));
     }
 
-    private void startNativeRecognition(String language) {
+    private void startNativeRecognition(String language, int sessionId) {
+        if (sessionId == 0 || sessionId != speechSessionId) return;
         if (speechRecognizer == null) {
             notifyWebSpeechError("unavailable");
             return;
@@ -329,6 +335,7 @@ public class MainActivity extends Activity {
                 @Override public void onBufferReceived(byte[] buffer) { }
                 @Override public void onEndOfSpeech() { }
                 @Override public void onError(int error) {
+                    if (sessionId != speechSessionId) return;
                     String code = error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ? "not-allowed"
                             : error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "no-speech"
                             : error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ? "network"
@@ -336,6 +343,7 @@ public class MainActivity extends Activity {
                     notifyWebSpeechError(code);
                 }
                 @Override public void onResults(Bundle results) {
+                    if (sessionId != speechSessionId) return;
                     java.util.ArrayList<String> matches = results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     if (matches != null && !matches.isEmpty() && matches.get(0) != null) notifyWebSpeechResult(matches.get(0));
                     else notifyWebSpeechError("no-speech");
@@ -532,18 +540,23 @@ public class MainActivity extends Activity {
         @JavascriptInterface public void startSpeechRecognition(String token, String language) {
             if (!authorized(token)) return;
             runOnUiThread(() -> {
+                final int sessionId = ++speechSessionId;
+                pendingRecognitionSessionId = sessionId;
                 pendingRecognitionLanguage = language;
                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
                     requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 45);
                     return;
                 }
-                startNativeRecognition(language);
+                pendingRecognitionSessionId = 0;
+                startNativeRecognition(language, sessionId);
             });
         }
 
         @JavascriptInterface public void stopSpeechRecognition(String token) {
             if (!authorized(token)) return;
             runOnUiThread(() -> {
+                ++speechSessionId;
+                pendingRecognitionSessionId = 0;
                 if (speechRecognizer != null) {
                     try { speechRecognizer.cancel(); } catch (Exception ignored) { }
                 }
@@ -814,6 +827,8 @@ public class MainActivity extends Activity {
     }
 
     @Override protected void onDestroy() {
+        ++speechSessionId;
+        pendingRecognitionSessionId = 0;
         if (webView != null) { webView.removeJavascriptInterface("VEDAAndroid"); webView.destroy(); }
         if (textToSpeech != null) { textToSpeech.stop(); textToSpeech.shutdown(); }
         if (speechRecognizer != null) { speechRecognizer.destroy(); speechRecognizer = null; }
