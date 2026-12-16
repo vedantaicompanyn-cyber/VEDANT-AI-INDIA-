@@ -108,7 +108,7 @@ input,textarea{font:inherit;color:inherit}
 
 /* boot */
 .top,.dock,.chrome{transition:opacity .7s var(--spring),transform .9s var(--spring)}
-.app.boot .top,.app.boot .dock,.app.boot .chrome,.app.boot .sb{opacity:0;transform:translateY(12px)}
+.app.boot .top,.app.boot .dock,.app.boot .chrome,.app.boot .sb{opacity:1;transform:none}
 .sb{transition:opacity .7s}
 #splash{position:absolute;inset:0;z-index:50;pointer-events:none;transition:opacity .5s}
 #splash.gone{opacity:0}
