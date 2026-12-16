@@ -18,6 +18,12 @@
     return true;
   }
   document.addEventListener('click', function (event) {
+    var homeAction = event.target.closest && event.target.closest('.home-card[data-home-target]');
+    if (homeAction) {
+      event.preventDefault();
+      activate(homeAction.getAttribute('data-home-target'));
+      return;
+    }
     var button = event.target.closest && event.target.closest('.dock [data-tab]');
     if (!button) return;
     event.preventDefault();
