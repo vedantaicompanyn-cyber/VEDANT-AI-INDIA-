@@ -6,6 +6,9 @@ on:
     paths:
       - 'android/**'
       - 'app.js'
+      - 'index.html'
+      - 'styles.css'
+      - 'navigation.js'
       - 'server/server.js'
       - '.github/workflows/android-apk.yml'
 
