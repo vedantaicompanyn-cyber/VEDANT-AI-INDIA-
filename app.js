@@ -1055,19 +1055,33 @@ function clock() { const d = new Date(); $('#clock').textContent = (d.getHours()
 function fit() { const p = $('#app'); if (innerWidth <= 440) { p.style.zoom = ''; return; } p.style.zoom = Math.min(1, (innerHeight - 40) / 844, (innerWidth - 24) / 390); }
 addEventListener('resize', fit);
 async function boot() {
-  fit(); icons(); renderPersonaMenu(); setAccent(S.accent, false); $('#personaTxt').textContent = PERSONAS[S.persona].label;
-  $('#nameIn').value = S.name; $('#wakeIn').value = S.wake; applyName(); syncOrbOpts(); syncStatus(); setState('idle'); renderHist(); renderMem(); clock(); setInterval(clock, 30000);
-  addMsg('ai', `Namaste, I'm ${S.name}. Ask me anything in Hindi, Bengali, English or Hinglish. Try “build a website for my café”.`);
-  setupCloud();
-  warmUp();
-  const app = $('#app'), wrap = $('#orbWrap'), pr = app.getBoundingClientRect(), or = wrap.getBoundingClientRect();
-  wrap.style.transition = 'none'; wrap.style.transform = `translateY(${((pr.top + pr.height / 2) - (or.top + or.height / 2)) / (+app.style.zoom || 1)}px)`;
-  requestAnimationFrame(frame);
-  setTimeout(() => $('#brand').classList.add('on'), 500);
-  $$('.line').forEach((l, i) => setTimeout(() => l.classList.add('on'), 1000 + i * 300));
-  await wait(2000);
-  wrap.style.transition = ''; wrap.style.transform = ''; app.classList.remove('boot'); $('#splash').classList.add('gone');
-  await wait(600); $('#splash').remove(); orb.classList.remove('spawn');
+  const app = $('#app'), wrap = $('#orbWrap'), splash = $('#splash');
+  try {
+    fit(); icons(); renderPersonaMenu(); setAccent(S.accent, false); $('#personaTxt').textContent = PERSONAS[S.persona].label;
+    $('#nameIn').value = S.name; $('#wakeIn').value = S.wake; applyName(); syncOrbOpts(); syncStatus(); setState('idle'); renderHist(); renderMem(); clock(); setInterval(clock, 30000);
+    addMsg('ai', `Namaste, I'm ${S.name}. Ask me anything in Hindi, Bengali, English or Hinglish. Try “build a website for my café”.`);
+    try { setupCloud(); } catch (cloudError) { console.warn('VEDA cloud setup skipped:', cloudError); }
+    try { warmUp(); } catch (warmError) { console.warn('VEDA warm-up skipped:', warmError); }
+    if (app && wrap) {
+      const pr = app.getBoundingClientRect(), or = wrap.getBoundingClientRect();
+      wrap.style.transition = 'none';
+      wrap.style.transform = `translateY(${((pr.top + pr.height / 2) - (or.top + or.height / 2)) / (+app.style.zoom || 1)}px)`;
+    }
+    requestAnimationFrame(frame);
+    setTimeout(() => { const brand = $('#brand'); if (brand) brand.classList.add('on'); }, 500);
+    $('.line').forEach((l, i) => setTimeout(() => l.classList.add('on'), 1000 + i * 300));
+    await wait(2000);
+  } catch (error) {
+    console.error('VEDA startup error:', error);
+  } finally {
+    if (app) app.classList.remove('boot');
+    if (splash) splash.classList.add('gone');
+    if (wrap) { wrap.style.transition = ''; wrap.style.transform = ''; }
+    setTimeout(() => {
+      if (splash && splash.isConnected) splash.remove();
+      if (orb) orb.classList.remove('spawn');
+    }, 650);
+  }
 }
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
 
