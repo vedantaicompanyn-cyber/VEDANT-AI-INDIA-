@@ -434,3 +434,10 @@ select.field option{background:#101118;color:#fff}
 
 /* make the hidden attribute always win over component display rules */
 [hidden]{display:none!important}
+
+/* phone action results */
+.actcard{border-radius:16px;padding:10px 14px;display:grid;gap:6px;font-size:13px;max-width:100%}
+.arow{display:flex;gap:8px;align-items:center;min-width:0}
+.arow span:last-child{overflow-wrap:anywhere}
+.arow.ok span:first-child{color:var(--accent)}
+.arow.bad span:first-child{color:#ff6b6b}

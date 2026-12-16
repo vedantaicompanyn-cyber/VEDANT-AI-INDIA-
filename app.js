@@ -7,6 +7,25 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const icons = () => { try { window.lucide && lucide.createIcons({ attrs: { 'stroke-width': 1.75 } }); } catch (e) {} };
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+/* Native bridge wrapper. Newer Android builds (bridge version >= 2) require a per-page token on every call;
+   the token is only injected into this top-level page, so sandboxed preview iframes cannot use the bridge.
+   Older builds have no version method and are called as before. */
+const VEDANative = (() => {
+  const raw = window.VEDAAndroid;
+  if (!raw) return null;
+  const needsToken = typeof raw.vedaBridgeVersion === 'function';
+  return new Proxy({}, {
+    get: (_, name) => {
+      if (typeof name !== 'string' || typeof raw[name] !== 'function') return undefined;
+      return needsToken ? (...args) => raw[name](window.__VEDA_TOKEN || '', ...args) : (...args) => raw[name](...args);
+    }
+  });
+})();
+/* Bridge version 3+ means the Android app can run phone actions (call, SMS draft, alarm, maps ...). */
+const NATIVE_LEVEL = (() => {
+  try { const r = window.VEDAAndroid; return r && typeof r.vedaBridgeVersion === 'function' ? Number(r.vedaBridgeVersion()) || 0 : 0; }
+  catch (_) { return 0; }
+})();
 const API_BASE = ((window.VEDA_CONFIG && window.VEDA_CONFIG.API_BASE_URL) || '').replace(/\/+$/, '');
 
 const store = {
@@ -120,13 +139,13 @@ window.VEDAFirebaseNativeToken = async idToken => {
 $('#googleSignIn').onclick = async () => {
   try {
     if (!cloudAuth) throw new Error('Firebase is still loading. Try again in a moment.');
-    if (window.VEDAAndroid && window.VEDAAndroid.signInWithGoogle) return window.VEDAAndroid.signInWithGoogle();
+    if (VEDANative && VEDANative.signInWithGoogle) { try { return VEDANative.signInWithGoogle(); } catch (_) { toast('Update the VEDA app to sign in'); return; } }
     const provider = new firebase.auth.GoogleAuthProvider();
     await cloudAuth.signInWithPopup(provider);
   } catch (e) { cloudStatus(e.message || 'Google sign-in failed.'); }
 };
 $('#googleSignOut').onclick = async () => {
-  try { if (window.VEDAAndroid && window.VEDAAndroid.signOutGoogle) window.VEDAAndroid.signOutGoogle(); await cloudAuth.signOut(); }
+  try { if (VEDANative && VEDANative.signOutGoogle) VEDANative.signOutGoogle(); await cloudAuth.signOut(); }
   catch (e) { cloudStatus(e.message || 'Sign-out failed.'); }
 };
 
@@ -243,12 +262,68 @@ function draw() {
 }
 
 /* ---------- AI backend ---------- */
-async function callAPI(payload) {
+async function callAPI(payload, out) {
   const res = await fetch(API_BASE + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || ('Server error ' + res.status));
   if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('The AI server returned an empty reply.');
+  if (out && Array.isArray(data.actions)) out.actions = data.actions.slice(0, 4);
   return data.reply.trim();
+}
+/* ---------- phone actions (Android app only) ---------- */
+function localIso() {
+  const d = new Date(), p = n => String(n).padStart(2, '0'), off = -d.getTimezoneOffset(), a = Math.abs(off);
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}${off >= 0 ? '+' : '-'}${p(Math.floor(a / 60))}:${p(a % 60)}`;
+}
+function fmtSecs(n) {
+  const h = Math.floor(n / 3600), m = Math.floor(n % 3600 / 60), s = n % 60;
+  return [h && h + 'h', m && m + 'm', (s || !(h || m)) && s + 's'].filter(Boolean).join(' ');
+}
+function runNativeAction(a) {
+  const x = a && a.args || {};
+  try {
+    switch (a.name) {
+      case 'open_app': return { ok: !!VEDANative.launchApp(String(x.name)), label: 'Open ' + x.name, fail: 'No app found for "' + x.name + '"' };
+      case 'youtube_search': return { ok: !!VEDANative.openYoutubeSearch(String(x.query)), label: 'YouTube: ' + x.query };
+      case 'web_search': return { ok: !!VEDANative.openWebSearch(String(x.query)), label: 'Search: ' + x.query };
+      case 'open_maps': return { ok: !!VEDANative.openMaps(String(x.query), !!x.navigate), label: (x.navigate ? 'Navigate to ' : 'Maps: ') + x.query };
+      case 'dial': return { ok: !!VEDANative.dial(String(x.to)), label: 'Dialer: ' + x.to };
+      case 'sms': return { ok: !!VEDANative.composeSms(String(x.to), String(x.message)), label: 'Message draft for ' + x.to };
+      case 'set_alarm': return { ok: !!VEDANative.setAlarm(x.hour | 0, x.minute | 0, String(x.label || '')), label: 'Alarm ' + String(x.hour).padStart(2, '0') + ':' + String(x.minute).padStart(2, '0') };
+      case 'set_timer': return { ok: !!VEDANative.setTimer(x.seconds | 0, String(x.label || '')), label: 'Timer ' + fmtSecs(x.seconds | 0) };
+      case 'add_calendar_event': {
+        const st = new Date(x.start);
+        if (isNaN(st)) return { ok: false, label: 'Calendar', fail: 'Calendar: could not read the time' };
+        const mins = Math.min(1440, Math.max(5, Number(x.duration_minutes) || 60));
+        return { ok: !!VEDANative.addCalendarEvent(String(x.title), st.getTime(), st.getTime() + mins * 60000, String(x.location || '')), label: 'Calendar: ' + x.title };
+      }
+      case 'torch': return { ok: !!VEDANative.setTorch(!!x.on), label: 'Torch ' + (x.on ? 'on' : 'off') };
+      case 'set_volume': {
+        const pct = Math.max(0, Math.min(100, Number(x.percent) | 0)), ok = !!VEDANative.setMediaVolume(pct);
+        try { vol.value = pct; vol.style.setProperty('--p', pct + '%'); $('#volOut').textContent = pct + '%'; } catch (_) {}
+        return { ok, label: 'Volume ' + pct + '%' };
+      }
+      case 'open_settings': return { ok: !!VEDANative.openSettingsPage(String(x.page)), label: 'Settings: ' + x.page };
+      default: return { ok: false, label: String(a.name), fail: 'Unknown action' };
+    }
+  } catch (_) {
+    return { ok: false, label: String(a && a.name), fail: 'Update the VEDA app to use this action' };
+  }
+}
+async function runNativeActions(actions) {
+  const results = [];
+  for (let i = 0; i < actions.length; i++) {
+    if (i) await wait(500);               // let one screen open before the next action
+    results.push(runNativeAction(actions[i]));
+  }
+  return results;
+}
+function addActionCard(results) {
+  const d = document.createElement('div'); d.className = 'msg ai';
+  d.innerHTML = '<div class="actcard glass">' + results.map(r =>
+    `<div class="arow ${r.ok ? 'ok' : 'bad'}"><span class="mono" aria-hidden="true">${r.ok ? '✓' : '✕'}</span><span>${esc(r.ok ? r.label : (r.fail || r.label))}</span></div>`).join('') + '</div>';
+  msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight;
+  toast(results[0].ok ? results[0].label : (results[0].fail || results[0].label));
 }
 function friendlyError(e) {
   if (e instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(e.message))
@@ -359,7 +434,11 @@ async function ask(text, opt = {}) {
   const messages = [...(opt.noHistory ? [] : convo.slice(-11)), { role: 'user', content: text }];
   const payload = { messages, persona: S.persona, name: S.name, source: opt.source || 'chat', mode: opt.mode || 'chat', accent: cssAccent(), memories: MEM.slice(0, 20).map(m => m.text) };
   if (opt.image) payload.image = opt.image;
-  const reply = await callAPI(payload);
+  const native = NATIVE_LEVEL >= 3 && S.engine === 'cloud' && payload.mode === 'chat' && !opt.noHistory && !opt.image;
+  if (native) { payload.native = true; payload.clientTime = localIso(); try { payload.tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (_) { payload.tz = 'UTC'; } }
+  const out = {};
+  const reply = await callAPI(payload, out);
+  if (native && out.actions && out.actions.length) addActionCard(await runNativeActions(out.actions));
   if (!opt.noHistory) {
     convo.push({ role: 'user', content: text.slice(0, 2000) }, { role: 'model', content: opt.mode === 'build' ? '(Built the requested page.)' : reply.slice(0, 1500) });
     while (convo.length > 24) convo.shift();
@@ -444,7 +523,7 @@ async function typeWords(el, str, id) {
 }
 function startListening() {
   if (S.engine === 'shield') { toast('Privacy Shield: voice input uses your browser speech service, so it is off. Type in Chat.'); go('chat'); $('#chatIn').focus(); return; }
-  if (window.VEDAAndroid && typeof window.VEDAAndroid.startSpeechRecognition === 'function') {
+  if (VEDANative && typeof VEDANative.startSpeechRecognition === 'function') {
     const id = ++convoId;
     if (window.speechSynthesis) window.speechSynthesis.cancel();
     setState('listening'); subUser.textContent = ''; subAi.textContent = '';
@@ -459,7 +538,7 @@ function startListening() {
       setState('idle');
       subAi.textContent = ({ 'not-allowed': 'Microphone permission is blocked. Allow microphone access in Android settings.', 'no-speech': 'I did not hear anything. Tap the mic and try again.', 'network': 'Speech service network error. Check your internet connection.', 'unavailable': 'Speech recognition is unavailable on this device.' })[error] || 'Voice input failed. Please try again.';
     };
-    try { window.VEDAAndroid.startSpeechRecognition(SPEECH_LANGS[S.speechLang][1]); }
+    try { VEDANative.startSpeechRecognition(SPEECH_LANGS[S.speechLang][1]); }
     catch (e) { setState('idle'); subAi.textContent = 'Could not start the microphone. Please try again.'; }
     return;
   }
@@ -497,7 +576,7 @@ async function handleVoice(text, id) {
   }
   if (id === convoId) setState('idle');
 }
-function cancelConvo() { convoId++; if (window.VEDAAndroid && window.VEDAAndroid.stopSpeechRecognition) { try { window.VEDAAndroid.stopSpeechRecognition(); } catch (e) {} } if (rec) { try { rec.abort(); } catch (e) {} rec = null; } if (window.speechSynthesis) window.speechSynthesis.cancel(); setState('idle'); }
+function cancelConvo() { convoId++; if (VEDANative && VEDANative.stopSpeechRecognition) { try { VEDANative.stopSpeechRecognition(); } catch (e) {} } if (rec) { try { rec.abort(); } catch (e) {} rec = null; } if (window.speechSynthesis) window.speechSynthesis.cancel(); setState('idle'); }
 function onMic() { go('home'); closeAll(); S.state === 'listening' ? cancelConvo() : startListening(); }
 $('#micBtn').onclick = onMic; $('#orbWrap').onclick = onMic; $('#chatMic').onclick = onMic;
 $('#orbWrap').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onMic(); } };
@@ -634,7 +713,7 @@ function addBuilder(html, prompt) {
 
 /* ---------- Android device controls ---------- */
 const NATIVE = 'Install the VEDA Android app to use native device controls.';
-const androidBridge = window.VEDAAndroid || null;
+const androidBridge = VEDANative || null;
 window.VEDASyncPhoneControls = function () {
   if (!androidBridge) return;
   [['Wi-Fi', 'getWifiState'], ['Bluetooth', 'getBluetoothState']].forEach(([name, method]) => {
@@ -642,7 +721,7 @@ window.VEDASyncPhoneControls = function () {
     if (!tile || typeof androidBridge[method] !== 'function') return;
     let state = -1;
     try { state = Number(androidBridge[method]()); } catch (_) { state = -1; }
-    if (state < 0) { tile.classList.remove('on'); tile.setAttribute('aria-pressed', 'false'); tile.dataset.stateUnknown = 'true'; }
+    if (!Number.isFinite(state) || state < 0) { tile.classList.remove('on'); tile.setAttribute('aria-pressed', 'false'); tile.dataset.stateUnknown = 'true'; }
     else { tile.dataset.stateUnknown = 'false'; tile.classList.toggle('on', state === 1); tile.setAttribute('aria-pressed', String(state === 1)); }
   });
 };
@@ -675,14 +754,15 @@ const vol = $('#vol');
 function volUpd() {
   vol.style.setProperty('--p', vol.value + '%');
   $('#volOut').textContent = vol.value + '%';
-  if (androidBridge) androidBridge.setMediaVolume(Number(vol.value));
+  if (androidBridge) { try { androidBridge.setMediaVolume(Number(vol.value)); } catch (_) {} }
 }
 vol.oninput = volUpd; volUpd();
 $$('[data-sw]').forEach(b => b.onclick = () => { const v = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', v); toast(`${b.dataset.sw} ${v ? 'on' : 'off'} · preview only`); });
 $('#openApp').onclick = () => openSheet(`<h3>Open App</h3><p class="sub">Choose an app installed on this phone.</p><div class="apps">${[['YouTube', 'youtube'], ['Maps', 'map'], ['Chrome', 'globe'], ['WhatsApp', 'message-circle'], ['Spotify', 'music'], ['Gmail', 'mail'], ['Camera', 'camera'], ['Photos', 'image'], ['Phone', 'phone'], ['Messages', 'messages-square'], ['Play Store', 'store'], ['Settings', 'settings']].map(([n, i]) => `<button class="app-btn glass" data-app="${n}"><i data-lucide="${i}"></i>${n}</button>`).join('')}</div>`);
 $('#waSend').onclick = () => openSheet(`<h3>WhatsApp Agent</h3><p class="sub">Enter the recipient's full number with country code, create your message, then review and send it in WhatsApp.</p><label for="waNumber" class="sr-only">WhatsApp number with country code</label><input class="field" id="waNumber" type="tel" inputmode="numeric" autocomplete="tel" placeholder="Country code + number (e.g. 919876543210)" aria-label="WhatsApp number with country code"><label for="waMsg" class="sr-only">Message</label><textarea class="field" id="waMsg">Running 10 mins late, start without me!</textarea><div style="display:flex;gap:8px;margin-top:12px"><button class="btn grow" id="waDraft"><i data-lucide="sparkles"></i>Smart draft</button><button class="btn primary grow" id="waGo"><i data-lucide="message-circle"></i>Open WhatsApp</button></div>`);
 function renderWhatsAppNotifications() {
-  const enabled = !!(androidBridge && androidBridge.isWhatsAppNotificationAccessEnabled && androidBridge.isWhatsAppNotificationAccessEnabled());
+  let enabled = false;
+  try { enabled = !!(androidBridge && androidBridge.isWhatsAppNotificationAccessEnabled && androidBridge.isWhatsAppNotificationAccessEnabled()); } catch (_) {}
   let items = [];
   try { items = enabled && androidBridge.getWhatsAppNotifications ? JSON.parse(androidBridge.getWhatsAppNotifications() || '[]') : []; } catch (e) {}
   openSheet(`<h3>WhatsApp Notifications</h3><p class="sub">VEDA only reads WhatsApp notifications after you enable Android Notification Access. Messages stay on this device.</p><button class="btn primary" id="waAccess">${enabled ? 'Notification access enabled' : 'Enable notification access'}</button><button class="btn" id="waRefresh" style="margin-top:8px">Refresh</button><div class="slist" id="waNotices">${items.length ? items.map(x => `<div class="sum"><b>${esc(x.title || 'WhatsApp')}</b>${esc(x.text || '')}<small>${new Date(x.time || Date.now()).toLocaleString()}</small></div>`).join('') : '<p class="empty">No WhatsApp notifications captured yet.</p>'}</div>`);
@@ -695,7 +775,7 @@ function openCommentAI() {
 }
 $('#commentAiOpen').onclick = openCommentAI;
 $('#sheetBody').addEventListener('click', async e => {
-  if (e.target.closest('#waAccess')) { if (androidBridge && androidBridge.openNotificationAccessSettings) androidBridge.openNotificationAccessSettings(); else toast('Open this feature in the VEDA Android app'); return; }
+  if (e.target.closest('#waAccess')) { if (androidBridge && androidBridge.openNotificationAccessSettings) { try { androidBridge.openNotificationAccessSettings(); } catch (_) { toast('Update the VEDA app'); } } else toast('Open this feature in the VEDA Android app'); return; }
   if (e.target.closest('#waRefresh')) { renderWhatsAppNotifications(); return; }
   if (e.target.closest('#commentClear')) { $('#commentInput').value = ''; $('#commentResult').style.display = 'none'; $('#commentCopy').style.display = 'none'; return; }
   if (e.target.closest('#commentCopy')) { const result = $('#commentResult').textContent; const match = result.match(/(?:Suggested reply|Reply)\s*:\s*([\s\S]*)/i); copy((match ? match[1] : result).trim()); return; }
