@@ -57,7 +57,7 @@ function localAnswer(text) {
 function localGuard(text, opt) {
   if (S.engine === 'cloud') return undefined;
   if (opt.image) throw new Error(S.engine === 'shield' ? 'Privacy Shield is on, so camera frames and screenshots are not sent anywhere. Switch the engine pill to Gemini to use Vision.' : 'The offline engine cannot analyse images. Switch the engine pill to Gemini.');
-  if (opt.mode === 'build') return 'Building pages needs the Gemini cloud engine. Tap the engine pill to switch.';
+  if (opt.mode === 'build' || opt.mode === 'app') return 'Building apps and pages needs the Gemini cloud engine. Tap the engine pill to switch.';
   return localAnswer(text);
 }
 
