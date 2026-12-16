@@ -884,17 +884,20 @@ $('#sheetBody').addEventListener('click', async e => {
     window.location.href = 'https://wa.me/' + number + '?text=' + encodeURIComponent(message);
   }
 });
-$('[data-agent]').forEach(b => b.onclick = () => {
-  const isAppBuilder = b.querySelector('h4')?.textContent.trim() === 'App Builder';
-  go('chat');
-  if (isAppBuilder) {
-    chatIn.placeholder = 'Describe the app you want to build…';
-    chatIn.focus();
-    toast('App Builder ready · Enter your app idea');
-    return; // Never auto-send a sample prompt or create an app on opening.
-  }
-  setTimeout(() => sendChat(b.dataset.agent), 350);
-});
+/* ---------- Dedicated App Studio ---------- */
+const aw=$('#appWorkspace'), awPrompt=$('#awPrompt');
+let awCode='',awFilename='veda-app.html',awBusy=false;
+function openAppStudio(){aw.classList.add('open');aw.setAttribute('aria-hidden','false');$('.top').style.visibility='hidden';$('.dock').style.visibility='hidden';setTimeout(()=>awPrompt.focus(),180);}
+function closeAppStudio(){if(awBusy){toast('App is still building');return;}aw.classList.remove('open');aw.setAttribute('aria-hidden','true');$('.top').style.visibility='';$('.dock').style.visibility='';}
+function resetAppStudio(){awCode='';awPrompt.value='';$('#awProgress').hidden=true;$('#awResult').hidden=true;$('#awIntro').hidden=false;$('#awForm').hidden=false;$('#awStatus').textContent='READY';$('#awBar').style.width='0%';$('#awPercent').textContent='0%';$('#awSteps').querySelectorAll('li').forEach(x=>x.classList.remove('done'));}
+function studioProgress(step){const labels=['Understanding your idea','Designing app screens','Writing interactive code','Preparing live preview','Checking app output'];$('#awProgress').hidden=false;$('#awIntro').hidden=true;$('#awProgressTitle').textContent=labels[step];$('#awPercent').textContent=Math.min(95,(step+1)*19)+'%';$('#awBar').style.width=Math.min(95,(step+1)*19)+'%';$('#awSteps').querySelectorAll('li').forEach((li,i)=>li.classList.toggle('done',i<=step));}
+$('#awBack').onclick=closeAppStudio;$('#awNew').onclick=resetAppStudio;$('#awDownload').onclick=()=>{if(awCode)download(awFilename,awCode,'text/html');};$('#awCopy').onclick=()=>copy(awCode);
+$('#awForm').onsubmit=async e=>{e.preventDefault();const prompt=awPrompt.value.trim();if(!prompt||awBusy)return;awBusy=true;$('#awForm').hidden=true;$('#awStatus').textContent='BUILDING';$('#awSteps').querySelectorAll('li').forEach(x=>x.classList.remove('done'));studioProgress(0);let step=0;const timer=setInterval(()=>{step=Math.min(3,step+1);studioProgress(step);},1100);
+try{const reply=await ask(prompt,{mode:'app'});clearInterval(timer);const code=extractHtml(reply);if(!code)throw new Error('App code was incomplete. Please try again with more details.');awCode=code;awFilename=(prompt.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,34)||'veda-app')+'.html';studioProgress(4);$('#awPercent').textContent='100%';$('#awBar').style.width='100%';$('#awProgressTitle').textContent='Your app is ready';$('#awAppName').textContent=awFilename.replace(/\.html$/,'').replace(/-/g,' ').replace(/\b\w/g,c=>c.toUpperCase());$('#awAppDesc').textContent='Your interactive app prototype is ready to preview and download.';$('#awFrame').srcdoc=code;$('#awResult').hidden=false;$('#awStatus').textContent='READY';$('#awLinkText').textContent='Not published yet. Download now, or connect hosting to create a public URL.';$('#awProgress').hidden=true;$('#awResult').scrollIntoView({behavior:'smooth',block:'start'});toast('App created successfully');}
+catch(err){clearInterval(timer);$('#awStatus').textContent='ERROR';$('#awProgress').hidden=true;$('#awIntro').hidden=false;$('#awForm').hidden=false;toast(err.message||'App build failed');}
+finally{awBusy=false;}
+};
+$$('[data-agent]').forEach(b=>{const isAppBuilder=b.querySelector('h4')?.textContent.trim()==='App Builder';b.onclick=()=>{if(isAppBuilder){openAppStudio();return;}go('chat');setTimeout(()=>sendChat(b.dataset.agent),350);};});
 
 /* ---------- history & memory (stored on this device) ---------- */
 function addHistory(k, t, s) {
