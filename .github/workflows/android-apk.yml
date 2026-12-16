@@ -6,6 +6,7 @@ on:
     paths:
       - 'android/**'
       - 'app.js'
+      - 'server/server.js'
       - '.github/workflows/android-apk.yml'
 
 jobs:
