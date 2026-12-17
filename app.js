@@ -73,7 +73,7 @@ const savePrefs = () => store.set('prefs', Object.fromEntries(Object.keys(DEFAUL
 let MEM = store.get('mem', []);       // [{tag,text,ts}]
 let HIST = store.get('hist', []);     // [{k,t,s,ts}]
 const convo = [];                     // chat context sent to the server
-let inFlight = false;
+let inFlight = false, chatRequestController = null, voiceRequestController = null;
 
 
 /* ---------- Google account + Firestore sync ---------- */
@@ -245,7 +245,13 @@ function setState(s) {
   $('#stateTxt').textContent = LABEL[s](); $('#micBtn').classList.toggle('live', s === 'listening');
   $('#micBtn').setAttribute('aria-label', s === 'listening' ? 'Stop listening' : 'Activate voice');
 }
+let frameId = null;
+function startFrame() {
+  if (frameId === null && !document.hidden) frameId = requestAnimationFrame(frame);
+}
 function frame() {
+  frameId = null;
+  if (document.hidden) return;
   t += 1 / 60; let tg;
   if (S.state === 'listening') tg = .32 + .4 * Math.abs(Math.sin(t * 7.3) * Math.sin(t * 3.1 + 1)) + Math.random() * .12;
   else if (S.state === 'thinking') tg = .14 + .06 * Math.sin(t * 9);
@@ -253,8 +259,60 @@ function frame() {
   else tg = .06 + .04 * Math.sin(t * 1.6);
   amp += (tg - amp) * .16; orb.style.setProperty('--amp', amp.toFixed(3));
   if (S.tab === 'home' && !(S.focus && Math.floor(t * 60) % 2)) { draw(); if (typeof drawEmotionRing === 'function') drawEmotionRing(cx, 260, t); }
-  requestAnimationFrame(frame);
+  startFrame();
 }
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) {
+    if (frameId !== null) cancelAnimationFrame(frameId);
+    frameId = null;
+    stopClock();
+    // Cancel an in-flight standard chat request when VEDA is backgrounded.
+    if (chatRequestController) { chatRequestController.abort(); chatRequestController = null; }
+    // Stop an active microphone session as well as speech output when VEDA is backgrounded.
+    // This prevents native/browser recognition from continuing or submitting a late result.
+    if (S.state === 'listening') cancelConvo();
+    else {
+      // Invalidate an in-flight voice answer too; otherwise it could speak after returning from background.
+      convoId++;
+      if (voiceRequestController) { voiceRequestController.abort(); voiceRequestController = null; }
+      stopSpeechOutput();
+    }
+    // Cancel any demo scan so its delayed UI updates do not run in the background.
+    clearVisionTimers();
+    const visionOverlay = $('#vision');
+    if (visionOverlay && visionOverlay.classList.contains('show') && !stream) {
+      $('#ret').classList.remove('scanning');
+      $('#visAns').textContent = 'Vision scan paused while VEDA is in the background. Tap a question or shutter to scan again.';
+      $('#demoTag').textContent = 'DEMO SCENE';
+    }
+    // Invalidate pending Vision work when VEDA is backgrounded.
+    visionSession++;
+    if (visionRequestController) { visionRequestController.abort(); visionRequestController = null; }
+    // Invalidate pending Screen Read work and stop speech tied to a hidden screen.
+    srSession++;
+    if (srRequestController) { srRequestController.abort(); srRequestController = null; }
+    stopSpeechOutput();
+    // Release camera hardware when VEDA is backgrounded.
+    if (stream) {
+      stream.getTracks().forEach(track => track.stop());
+      stream = null;
+      liveCam = false;
+      const video = $('#video');
+      if (video) { video.pause(); video.srcObject = null; video.hidden = true; }
+      const demo = $('#demoImg');
+      if (demo) demo.hidden = false;
+      const answer = $('#visAns');
+      if (answer && $('#vision').classList.contains('show')) {
+        answer.textContent = 'Camera paused while VEDA is in the background. Reopen Camera Vision to use it again.';
+      }
+      const tag = $('#demoTag');
+      if (tag) tag.textContent = 'CAMERA PAUSED';
+    }
+  } else {
+    startFrame();
+    startClock();
+  }
+});
 function draw() {
   const W = 520, c = W / 2, [r, g, b] = S.rgb; cx.clearRect(0, 0, W, W);
   const base = S.orbStyle === 'minimal' ? 118 : 136;
@@ -279,13 +337,38 @@ function draw() {
 }
 
 /* ---------- AI backend ---------- */
-async function callAPI(payload, out) {
-  const res = await fetch(API_BASE + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || ('Server error ' + res.status));
-  if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('The AI server returned an empty reply.');
-  if (out && Array.isArray(data.actions)) out.actions = data.actions.slice(0, 4);
-  return data.reply.trim();
+async function callAPI(payload, externalSignal, out) {
+  // Render's free instance can take time to wake. Bound the wait so the UI
+  // can recover instead of leaving the chat request pending indefinitely.
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeout = controller ? setTimeout(() => controller.abort(), 90000) : null;
+  const abortFromVision = () => { if (controller) controller.abort(); };
+  if (externalSignal) {
+    if (externalSignal.aborted) abortFromVision();
+    else externalSignal.addEventListener('abort', abortFromVision, { once: true });
+  }
+  try {
+    const res = await fetch(API_BASE + '/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      ...(controller ? { signal: controller.signal } : {})
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || ('Server error ' + res.status));
+    if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('The AI server returned an empty reply.');
+    if (out && Array.isArray(data.actions)) out.actions = data.actions.slice(0, 4);
+    return data.reply.trim();
+  } catch (e) {
+    if (e && e.name === 'AbortError') {
+      if (externalSignal && externalSignal.aborted) throw e;
+      throw new Error('VEDA server took too long to respond. Please try again.');
+    }
+    throw e;
+  } finally {
+    if (timeout !== null) clearTimeout(timeout);
+    if (externalSignal) externalSignal.removeEventListener('abort', abortFromVision);
+  }
 }
 /* ---------- phone actions (Android app only) ---------- */
 function localIso() {
@@ -454,7 +537,7 @@ async function ask(text, opt = {}) {
   const native = NATIVE_LEVEL >= 3 && S.engine === 'cloud' && payload.mode === 'chat' && !opt.noHistory && !opt.image;
   if (native) { payload.native = true; payload.clientTime = localIso(); try { payload.tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (_) { payload.tz = 'UTC'; } }
   const out = {};
-  const reply = await callAPI(payload, out);
+  const reply = await callAPI(payload, opt.signal, out);
   if (native && out.actions && out.actions.length) addActionCard(await runNativeActions(out.actions));
   if (!opt.noHistory) {
     convo.push({ role: 'user', content: text.slice(0, 2000) }, { role: 'model', content: opt.mode === 'build' ? '(Built the requested page.)' : reply.slice(0, 1500) });
@@ -463,33 +546,76 @@ async function ask(text, opt = {}) {
   return reply;
 }
 async function warmUp() {
+  if (navigator.onLine === false) {
+    $('#engineDot').classList.add('off');
+    return;
+  }
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const timeout = controller ? setTimeout(() => controller.abort(), 90000) : null;
   try {
-    const r = await fetch(API_BASE + '/health'); const d = await r.json();
+    const r = await fetch(API_BASE + '/health', controller ? { signal: controller.signal } : undefined);
+    const d = await r.json();
+    if (!r.ok) throw new Error('Health check failed: ' + r.status);
     if (!d.configured) toast('Server is online, but the Gemini key is not set yet');
     $('#engineDot').classList.toggle('off', !d.configured);
-  } catch (e) { $('#engineDot').classList.add('off'); }
+  } catch (e) {
+    $('#engineDot').classList.add('off');
+  } finally {
+    if (timeout !== null) clearTimeout(timeout);
+  }
 }
+window.addEventListener('offline', () => {
+  $('#engineDot').classList.add('off');
+  toast('Internet connection lost · VEDA cloud engine is offline');
+});
+window.addEventListener('online', () => {
+  $('#engineDot').classList.add('off');
+  toast('Internet restored · reconnecting VEDA…');
+  warmUp();
+});
 
 /* ---------- speech ---------- */
 const voices = () => ('speechSynthesis' in window ? speechSynthesis.getVoices() : []);
-let activeGeminiAudio = null;
+let activeGeminiAudio = null, activeGeminiAudioUrl = null, speechRequestController = null, speechOutputSession = 0;
 function stopSpeechOutput() {
+  speechOutputSession++;
+  if (speechRequestController) { try { speechRequestController.abort(); } catch (e) {} speechRequestController = null; }
+  // Stop device TTS too, so a new reply or cancellation cannot overlap old speech.
+  if (VEDANative && typeof VEDANative.stopSpeaking === 'function') {
+    try { VEDANative.stopSpeaking(); } catch (e) {}
+  }
   if (activeGeminiAudio) {
     try { activeGeminiAudio.pause(); activeGeminiAudio.currentTime = 0; } catch (e) {}
     activeGeminiAudio = null;
   }
+  if (activeGeminiAudioUrl) { try { URL.revokeObjectURL(activeGeminiAudioUrl); } catch (e) {} activeGeminiAudioUrl = null; }
   if (window.speechSynthesis) window.speechSynthesis.cancel();
 }
 async function speak(text, force) {
   if (!force && !S.speak) return;
   const clean = stripMd(text), L = detectLang(clean);
   const language = L === 'HI' ? 'hi-IN' : L === 'BN' ? 'bn-IN' : 'en-IN';
+  stopSpeechOutput();
+  const session = speechOutputSession;
+  let audioUrl = null;
   try {
-    const res = await fetch(API_BASE + '/api/tts', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text: clean, voice: (VOICE_AGENTS[S.voiceAgent] || VOICE_AGENTS.jarvis).voice, style: (VOICE_AGENTS[S.voiceAgent] || VOICE_AGENTS.jarvis).style, language })
-    });
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    speechRequestController = controller;
+    const requestTimeout = controller ? setTimeout(() => controller.abort(), 60000) : null;
+    let res;
+    try {
+      res = await fetch(API_BASE + '/api/tts', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: clean, voice: (VOICE_AGENTS[S.voiceAgent] || VOICE_AGENTS.jarvis).voice, style: (VOICE_AGENTS[S.voiceAgent] || VOICE_AGENTS.jarvis).style, language }),
+        ...(controller ? { signal: controller.signal } : {})
+      });
+    } finally {
+      if (requestTimeout !== null) clearTimeout(requestTimeout);
+      if (speechRequestController === controller) speechRequestController = null;
+    }
+    if (session !== speechOutputSession) return;
     const data = await res.json().catch(() => ({}));
+    if (session !== speechOutputSession) return;
     if (!res.ok || typeof data.audio !== 'string' || !data.audio) throw new Error(data.error || 'No audio returned');
     const raw = atob(data.audio), bytes = new Uint8Array(raw.length);
     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
@@ -511,21 +637,41 @@ async function speak(text, force) {
     } else {
       blob = new Blob([bytes], { type: data.mimeType || 'audio/wav' });
     }
-    const audioUrl = URL.createObjectURL(blob), audio = new Audio(audioUrl);
-    activeGeminiAudio = audio;
+    audioUrl = URL.createObjectURL(blob);
+    const audio = new Audio(audioUrl);
+    activeGeminiAudio = audio; activeGeminiAudioUrl = audioUrl;
     audio.playbackRate = Math.max(.75, Math.min(1.5, S.speed * (VOICE_AGENTS[S.voiceAgent] || VOICE_AGENTS.jarvis).speed));
     audio.volume = S.whisper ? .25 : 1;
     await new Promise((resolve, reject) => {
-      const finish = () => { URL.revokeObjectURL(audioUrl); if (activeGeminiAudio === audio) activeGeminiAudio = null; resolve(); };
+      let settled = false;
+      const cleanup = () => {
+        audio.onended = audio.onpause = audio.onerror = null;
+        if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
+        if (activeGeminiAudio === audio) { activeGeminiAudio = null; activeGeminiAudioUrl = null; }
+      };
+      const finish = () => { if (settled) return; settled = true; cleanup(); resolve(); };
+      const fail = () => { if (settled) return; settled = true; cleanup(); reject(new Error('Audio playback failed')); };
       audio.onended = finish;
-      audio.onerror = () => { URL.revokeObjectURL(audioUrl); if (activeGeminiAudio === audio) activeGeminiAudio = null; reject(new Error('Audio playback failed')); };
-      audio.play().catch(reject);
+      audio.onpause = () => { if (session !== speechOutputSession) finish(); };
+      audio.onerror = fail;
+      audio.play().catch(fail);
     });
     return;
   } catch (e) {
+    if (audioUrl) { try { URL.revokeObjectURL(audioUrl); } catch (x) {} audioUrl = null; }
+    if (session !== speechOutputSession) return;
     if (activeGeminiAudio) { try { activeGeminiAudio.pause(); } catch (x) {} activeGeminiAudio = null; }
-    // Cloud voice is the selected output engine. Never silently fall back to
-    // Android/browser TTS, which ignores the Gemini male/female voice choice.
+    if (e && e.name === 'AbortError') return;
+    // Keep voice replies audible on Android when cloud TTS is temporarily unavailable.
+    // The native engine respects the selected language, pitch, speed and whisper volume.
+    if (VEDANative && typeof VEDANative.speakText === 'function') {
+      try {
+        if (VEDANative.speakText(clean, language, S.pitch, S.speed, S.whisper ? .25 : 1)) {
+          toast('Cloud voice unavailable · using device voice');
+          return;
+        }
+      } catch (nativeError) {}
+    }
     toast('Gemini Cloud TTS unavailable · check server/model');
     return;
   }
@@ -542,7 +688,7 @@ function startListening() {
   if (S.engine === 'shield') { toast('Privacy Shield: voice input uses your browser speech service, so it is off. Type in Chat.'); go('chat'); $('#chatIn').focus(); return; }
   if (VEDANative && typeof VEDANative.startSpeechRecognition === 'function') {
     const id = ++convoId;
-    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    stopSpeechOutput();
     setState('listening'); subUser.textContent = ''; subAi.textContent = '';
     window.VEDANativeSpeechResult = text => {
       if (id !== convoId) return;
@@ -560,7 +706,7 @@ function startListening() {
     return;
   }
   if (!SRClass) { toast('Voice input is not supported in this browser. Try Chrome, or type in Chat.'); go('chat'); $('#chatIn').focus(); return; }
-  const id = ++convoId; if (window.speechSynthesis) window.speechSynthesis.cancel(); setState('listening'); subUser.textContent = ''; subAi.textContent = '';
+  const id = ++convoId; stopSpeechOutput(); setState('listening'); subUser.textContent = ''; subAi.textContent = '';
   let finalText = '', failed = false;
   const r = rec = new SRClass();
   r.lang = SPEECH_LANGS[S.speechLang][1]; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
@@ -583,17 +729,22 @@ function startListening() {
 }
 async function handleVoice(text, id) {
   applyMood(text); setLang(detectLang(text)); setState('thinking');
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  voiceRequestController = controller;
   try {
-    const reply = await ask(text, { source: 'voice' });
+    const reply = await ask(text, { source: 'voice', signal: controller && controller.signal });
     if (id !== convoId) return;
     addHistory('voice', text, reply); setState('speaking');
     await Promise.all([typeWords(subAi, stripMd(reply), id), speak(reply)]);
   } catch (e) {
-    if (id !== convoId) return; subAi.textContent = friendlyError(e);
+    if (id !== convoId) return;
+    if (!e || e.name !== 'AbortError') subAi.textContent = friendlyError(e);
+  } finally {
+    if (voiceRequestController === controller) voiceRequestController = null;
   }
   if (id === convoId) setState('idle');
 }
-function cancelConvo() { convoId++; if (VEDANative && VEDANative.stopSpeechRecognition) { try { VEDANative.stopSpeechRecognition(); } catch (e) {} } if (rec) { try { rec.abort(); } catch (e) {} rec = null; } if (window.speechSynthesis) window.speechSynthesis.cancel(); setState('idle'); }
+function cancelConvo() { convoId++; if (voiceRequestController) { voiceRequestController.abort(); voiceRequestController = null; } if (VEDANative && VEDANative.stopSpeechRecognition) { try { VEDANative.stopSpeechRecognition(); } catch (e) {} } if (rec) { try { rec.abort(); } catch (e) {} rec = null; } stopSpeechOutput(); setState('idle'); }
 function onMic() { go('home'); closeAll(); S.state === 'listening' ? cancelConvo() : startListening(); }
 $('#micBtn').onclick = onMic; $('#orbWrap').onclick = onMic; $('#chatMic').onclick = onMic;
 $('#orbWrap').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onMic(); } };
@@ -692,20 +843,26 @@ async function sendChat(text, opt = {}) {
   if (!opt.retry) addMsg('user', text);
   applyMood(text); setLang(detectLang(text));
   inFlight = true; $('#sendBtn').disabled = true;
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  chatRequestController = controller;
   const ty = document.createElement('div'); ty.className = 'msg ai'; ty.innerHTML = '<div class="bubble glass typing"><i></i><i></i><i></i></div>';
   msgs.appendChild(ty); msgs.scrollTop = msgs.scrollHeight;
   try {
     const build = isBuild(text);
     if (build && S.engine === 'cloud' && typeof isMultiTask === 'function' && isMultiTask(text)) { ty.remove(); await runMultiAgent(text); return; }
-    const reply = await ask(text, { mode: build ? 'build' : 'chat' });
+    const reply = await ask(text, { mode: build ? 'build' : 'chat', signal: controller && controller.signal });
     ty.remove();
     const html = build ? extractHtml(reply) : '';
     if (html) { addMsg('ai', reply.replace(/```[\s\S]*?(```|$)/g, '').trim() || 'Here is your build. Preview it below, or download the code.'); addBuilder(html, text); }
     else addMsg('ai', reply);
     addHistory('chat', text, html ? 'Built a page: ' + text : reply);
   } catch (e) {
-    ty.remove(); addMsg('ai', 'Connection issue: ' + friendlyError(e), { error: true, retry: text });
-  } finally { inFlight = false; $('#sendBtn').disabled = !chatIn.value.trim(); }
+    ty.remove();
+    if (!e || e.name !== 'AbortError') addMsg('ai', 'Connection issue: ' + friendlyError(e), { error: true, retry: text });
+  } finally {
+    if (chatRequestController === controller) chatRequestController = null;
+    inFlight = false; $('#sendBtn').disabled = !chatIn.value.trim();
+  }
 }
 
 function addBuilder(html, prompt) {
@@ -832,7 +989,7 @@ $('#sheetBody').addEventListener('click', async e => {
     finally { btn.disabled = false; btn.innerHTML = '<i data-lucide="sparkles"></i>Analyze &amp; Reply'; icons(); }
     return;
   }
-  const app = e.target.closest('[data-app]'); if (app) { const name = app.dataset.app; closeAll(); if (!androidBridge || typeof androidBridge.launchApp !== 'function') { toast('Open App needs the VEDA Android app'); return; } const ok = androidBridge.launchApp(name); toast(ok ? 'Opening ' + name : name + ' is not installed or could not be opened'); return; }
+  const app = e.target.closest('[data-app]'); if (app) { const name = app.dataset.app; closeAll(); if (!androidBridge || typeof androidBridge.launchApp !== 'function') { toast('Open App needs the VEDA Android app'); return; } const requested = androidBridge.launchApp(name); toast(requested ? 'Trying to open ' + name + '…' : name + ' is not supported by this launcher'); return; }
   if (e.target.closest('#waDraft')) {
     const btn = e.target.closest('#waDraft'), box = $('#waMsg'); btn.disabled = true;
     try { box.value = await ask(`Rewrite this as a clear, natural WhatsApp message. Keep the original meaning and match the current persona's tone. Output only the message: ${box.value}`, { source: 'voice', noHistory: true }); }
@@ -846,7 +1003,7 @@ $('#sheetBody').addEventListener('click', async e => {
     window.location.href = 'https://wa.me/' + number + '?text=' + encodeURIComponent(message);
   }
 });
-$('[data-agent]').forEach(b => b.onclick = () => { go('chat'); setTimeout(() => sendChat(b.dataset.agent), 350); });
+$$('[data-agent]').forEach(b => b.onclick = () => { go('chat'); setTimeout(() => sendChat(b.dataset.agent), 350); });
 
 $('#appStudioBack').onclick = () => go('tools');
 $('#appBuilderBtn').onclick = () => {
@@ -895,7 +1052,7 @@ $('#appBuildStart').onclick = async () => {
 $('#appstudio').addEventListener('click', e => {
   const tab = e.target.closest('[data-appview]');
   if (!tab) return;
-  $('#appstudio [data-appview]').forEach(x => x.classList.toggle('on', x === tab));
+  $$('#appstudio [data-appview]').forEach(x => x.classList.toggle('on', x === tab));
   const code = tab.dataset.appview === 'code';
   $('#appPreview').hidden = code;
   $('#appCode').hidden = !code;
@@ -944,48 +1101,69 @@ $('#addMem').onclick = () => { if (MEM.length >= 20) return toast('Memory is ful
 $$('[data-htab]').forEach(b => b.onclick = () => { $$('[data-htab]').forEach(x => x.setAttribute('aria-selected', x === b)); $('#logsPane').hidden = b.dataset.htab !== 'logs'; $('#memPane').hidden = b.dataset.htab !== 'mem'; });
 
 /* ---------- camera vision (live with Gemini; demo scene when no camera) ---------- */
-let stream = null, visTimer, liveCam = false;
+let stream = null, visTimer, visTimers = [], liveCam = false, visionSession = 0, visionRequestController = null;
+function clearVisionTimers() {
+  clearTimeout(visTimer); visTimer = null;
+  visTimers.forEach(timer => clearTimeout(timer)); visTimers = [];
+}
 function grabFrame(source, w, h) {
   const max = 900, k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
   c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
   return { mime: 'image/jpeg', data: c.toDataURL('image/jpeg', .8).split(',')[1] };
 }
 async function openVision() {
+  const session = ++visionSession;
   const ov = $('#vision'); ov.classList.add('show'); ov.setAttribute('aria-hidden', 'false'); $('#visAns').textContent = 'Starting camera…';
   try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    const requestedStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    // The overlay may have closed or the app may have backgrounded while permission was pending.
+    if (session !== visionSession || !ov.classList.contains('show') || document.hidden) {
+      requestedStream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    stream = requestedStream;
     const v = $('#video'); v.srcObject = stream; v.hidden = false; $('#demoImg').hidden = true; liveCam = true;
     $('#demoTag').textContent = 'LIVE CAMERA'; $('#objTag').textContent = 'AI · Gemini'; $('#ret').classList.remove('scanning');
     $$('#vision .det').forEach(d => d.classList.remove('on')); $('#visAns').textContent = 'Point at something and tap a question, or press the shutter.';
   } catch (e) {
+    if (session !== visionSession || !ov.classList.contains('show') || document.hidden) return;
     liveCam = false; $('#demoImg').hidden = false; $('#video').hidden = true; $('#demoTag').textContent = 'DEMO SCENE'; $('#objTag').textContent = 'AI · Demo'; scanVision();
   }
 }
 function scanVision() {
-  $$('#vision .det').forEach(d => d.classList.remove('on')); $('#ret').classList.add('scanning'); clearTimeout(visTimer); $('#visAns').textContent = 'Scanning the scene…';
-  visTimer = setTimeout(() => { $('#ret').classList.remove('scanning'); $$('#vision .det').forEach((d, i) => setTimeout(() => d.classList.add('on'), i * 160)); $('#visAns').textContent = 'Demo scene: a ceramic mug, an open notebook and a sticky note. Allow the camera to ask about real objects.'; }, 1500);
+  $$('#vision .det').forEach(d => d.classList.remove('on')); $('#ret').classList.add('scanning'); clearVisionTimers(); $('#visAns').textContent = 'Scanning the scene…';
+  visTimer = setTimeout(() => { visTimer = null; $('#ret').classList.remove('scanning'); $$('#vision .det').forEach((d, i) => { visTimers.push(setTimeout(() => d.classList.add('on'), i * 160)); }); $('#visAns').textContent = 'Demo scene: a ceramic mug, an open notebook and a sticky note. Allow the camera to ask about real objects.'; }, 1500);
 }
 const VQP = { what: 'What is in this image? Answer briefly.', read: 'Read out any text visible in this image.', translate: 'Translate any text in this image into Hindi.', remind: 'In one short line, what should I remember or do based on this image?', look: 'Describe what you see in two short sentences.' };
 const VQDEMO = { what: 'A matte ceramic mug next to a ruled notebook with handwritten notes.', read: 'The sticky note says: “Call Mom 7 PM”.', translate: 'हिंदी में: “शाम 7 बजे मम्मी को फ़ोन करना है।”', remind: 'Call Mom today at 7:00 PM', look: 'A tidy desk with a mug, a notebook and a sticky note.' };
 async function askVision(key) {
-  const el = $('#visAns'); el.textContent = 'Thinking…';
+  if (visionRequestController) visionRequestController.abort();
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  visionRequestController = controller;
+  const session = visionSession, el = $('#visAns');
+  const isCurrentSession = () => session === visionSession && $('#vision').classList.contains('show') && !document.hidden;
+  el.textContent = 'Thinking…';
   try {
     let ans;
-    if (liveCam) { const v = $('#video'); if (!v.videoWidth) throw new Error('The camera is not ready yet.'); ans = await ask(VQP[key], { source: 'voice', noHistory: true, image: grabFrame(v, v.videoWidth, v.videoHeight) }); }
+    if (liveCam) { const v = $('#video'); if (!v.videoWidth) throw new Error('The camera is not ready yet.'); ans = await ask(VQP[key], { source: 'voice', noHistory: true, image: grabFrame(v, v.videoWidth, v.videoHeight), signal: controller && controller.signal }); }
     else { await wait(500); ans = VQDEMO[key]; }
+    // Ignore results from a Vision screen that was closed or replaced while AI was working.
+    if (!isCurrentSession()) return;
     el.textContent = ans; speak(ans);
     if (key === 'remind') { MEM.unshift({ id: makeId(), tag: 'Note', text: ans.slice(0, 200), ts: Date.now() }); MEM = MEM.slice(0, 20); saveMem(); renderMem(); toast('Saved to Smart Memory'); }
-  } catch (e) { el.textContent = friendlyError(e); }
+  } catch (e) { if (isCurrentSession() && (!e || e.name !== 'AbortError')) el.textContent = friendlyError(e); }
+  finally { if (visionRequestController === controller) visionRequestController = null; }
 }
 $$('[data-vq]').forEach(b => b.onclick = () => askVision(b.dataset.vq));
 $('#shutter').onclick = () => liveCam ? askVision('look') : scanVision();
-function closeOverlay(id) { const ov = $('#' + id); ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true'); if (id === 'vision' && stream) { stream.getTracks().forEach(tr => tr.stop()); stream = null; liveCam = false; } }
+function closeOverlay(id) { const ov = $('#' + id); ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true'); if (id === 'vision') { visionSession++; if (visionRequestController) { visionRequestController.abort(); visionRequestController = null; } clearVisionTimers(); $('#ret').classList.remove('scanning'); if (stream) { stream.getTracks().forEach(tr => tr.stop()); stream = null; liveCam = false; } } if (id === 'screenread') { srSession++; if (srRequestController) { srRequestController.abort(); srRequestController = null; } stopSpeechOutput(); } }
 $$('[data-close]').forEach(b => b.onclick = () => closeOverlay(b.dataset.close));
-$('#visionBtn').onclick = openVision;
+($('#visionBtn') || {}).onclick = openVision;  // button may be absent from a simplified home screen
 
 /* ---------- screen read (demo capture, or upload a real screenshot) ---------- */
-let srImage = null;
-$('#readBtn').onclick = () => {
+let srImage = null, srSession = 0, srRequestController = null;
+($('#readBtn') || {}).onclick = () => {
+  srSession++;
   const ov = $('#screenread'); ov.classList.add('show'); ov.setAttribute('aria-hidden', 'false');
   if (srImage) return;
   $('#capture').classList.add('scanning'); $('#srAns').textContent = 'Demo capture. A web page cannot read other apps, so upload a screenshot for a real read.';
@@ -999,17 +1177,27 @@ function fileToImage(file) {
   });
 }
 async function srAsk(prompt) {
-  const el = $('#srAns'); el.textContent = 'Reading…';
+  if (srRequestController) srRequestController.abort();
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  srRequestController = controller;
+  const session = srSession, el = $('#srAns');
+  const isCurrent = () => session === srSession && $('#screenread').classList.contains('show') && !document.hidden;
+  el.textContent = 'Reading…';
   try {
-    const answer = await ask(prompt, { source: 'voice', noHistory: true, image: srImage });
+    const answer = await ask(prompt, { source: 'voice', noHistory: true, image: srImage, signal: controller && controller.signal });
+    if (!isCurrent()) return;
     el.textContent = answer;
     await speak(answer);
-  } catch (e) { el.textContent = friendlyError(e); }
+  } catch (e) { if (isCurrent() && (!e || e.name !== 'AbortError')) el.textContent = friendlyError(e); }
+  finally { if (srRequestController === controller) srRequestController = null; }
 }
 $('#srFile').onchange = async e => {
   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+  const session = srSession;
   try {
-    const { image, url } = await fileToImage(f); srImage = image;
+    const { image, url } = await fileToImage(f);
+    if (session !== srSession || !$('#screenread').classList.contains('show') || document.hidden) return;
+    srImage = image;
     $('#capture').innerHTML = `<img src="${url}" alt="Uploaded screenshot" style="width:100%;height:100%;object-fit:contain;background:#000">`;
     $('#srTag').textContent = 'YOUR SCREENSHOT'; srAsk('Explain what is on this screenshot in two or three short sentences. Highlight anything urgent.');
   } catch (err) { toast(err.message); }
@@ -1067,13 +1255,24 @@ function applyName() {
 
 /* ---------- boot ---------- */
 function clock() { const d = new Date(); $('#clock').textContent = (d.getHours() % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0'); }
+let clockTimer = null;
+function startClock() {
+  clock();
+  if (clockTimer === null && !document.hidden) clockTimer = setInterval(clock, 30000);
+}
+function stopClock() {
+  if (clockTimer !== null) clearInterval(clockTimer);
+  clockTimer = null;
+}
 function fit() { const p = $('#app'); if (innerWidth <= 440) { p.style.zoom = ''; return; } p.style.zoom = Math.min(1, (innerHeight - 40) / 844, (innerWidth - 24) / 390); }
 addEventListener('resize', fit);
 async function boot() {
   const app = $('#app'), wrap = $('#orbWrap'), splash = $('#splash');
+  // Hang-proof: even if optional startup work never finishes, reveal the controls after 3.2 s.
+  const bootRevealFallback = setTimeout(() => { if (app) app.classList.remove('boot'); if (splash) splash.classList.add('gone'); }, 3200);
   try {
     fit(); icons(); renderPersonaMenu(); setAccent(S.accent, false); $('#personaTxt').textContent = PERSONAS[S.persona].label;
-    $('#nameIn').value = S.name; $('#wakeIn').value = S.wake; applyName(); syncOrbOpts(); syncStatus(); setState('idle'); renderHist(); renderMem(); clock(); setInterval(clock, 30000);
+    $('#nameIn').value = S.name; $('#wakeIn').value = S.wake; applyName(); syncOrbOpts(); syncStatus(); setState('idle'); renderHist(); renderMem(); startClock();
     addMsg('ai', `Namaste, I'm ${S.name}. Ask me anything in Hindi, Bengali, English or Hinglish. Try “build a website for my café”.`);
     try { setupCloud(); } catch (cloudError) { console.warn('VEDA cloud setup skipped:', cloudError); }
     try { warmUp(); } catch (warmError) { console.warn('VEDA warm-up skipped:', warmError); }
@@ -1082,13 +1281,14 @@ async function boot() {
       wrap.style.transition = 'none';
       wrap.style.transform = `translateY(${((pr.top + pr.height / 2) - (or.top + or.height / 2)) / (+app.style.zoom || 1)}px)`;
     }
-    requestAnimationFrame(frame);
+    startFrame();
     setTimeout(() => { const brand = $('#brand'); if (brand) brand.classList.add('on'); }, 500);
-    $('.line').forEach((l, i) => setTimeout(() => l.classList.add('on'), 1000 + i * 300));
+    $$('.line').forEach((l, i) => setTimeout(() => l.classList.add('on'), 1000 + i * 300));
     await wait(2000);
   } catch (error) {
     console.error('VEDA startup error:', error);
   } finally {
+    clearTimeout(bootRevealFallback);
     if (app) app.classList.remove('boot');
     if (splash) splash.classList.add('gone');
     if (wrap) { wrap.style.transition = ''; wrap.style.transform = ''; }

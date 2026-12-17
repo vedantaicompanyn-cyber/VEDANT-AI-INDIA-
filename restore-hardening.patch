@@ -1,0 +1,1190 @@
+From ba12be3315b4414bcabe23af130c55edb4b9ea9114e257a517385f596016fe56 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Thu, 17 Dec 2026 08:32:29 +0530
+Subject: [PATCH] Restore lost hardening and fix startup script aborts
+
+A whole-file upload on 16 Dec overwrote the WebView hardening and lifecycle
+guards from 15-16 Dec (commits e300834..bb6160e) in app.js and MainActivity.java.
+This re-applies them on top of current main, keeping the per-call bridge token,
+the bundled-asset loader and the per-agent voice profiles.
+
+Restored (Android): Safe Browsing, mixed-content block, content/file access off,
+external frames and unsupported schemes blocked, file-picker and media-permission
+origin revalidation, isFinishing/isDestroyed guards, speech sessions, full
+onDestroy cleanup, stopSpeaking.
+Restored (web): abortable chat/TTS/vision requests with timeouts, background
+cancellation, hang-proof startup reveal.
+
+Fixed (root cause of the blank home screen): app.js aborted at load because
+$('..').forEach was used on a single element (should be $$) in six places, and
+#visionBtn/#readBtn are no longer in index.html but were still bound. Everything
+after those lines, including boot(), never ran. Bindings are now null-safe.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01L8sBF7JXSzobogMJf58Lic
+---
+ .../vedantaicompanyn/veda/MainActivity.java   | 401 +++++++++++++-----
+ app.js                                        | 306 ++++++++++---
+ 2 files changed, 546 insertions(+), 161 deletions(-)
+
+diff --git a/android/app/src/main/java/com/vedantaicompanyn/veda/MainActivity.java b/android/app/src/main/java/com/vedantaicompanyn/veda/MainActivity.java
+index 021cc44..5c3652c 100644
+--- a/android/app/src/main/java/com/vedantaicompanyn/veda/MainActivity.java
++++ b/android/app/src/main/java/com/vedantaicompanyn/veda/MainActivity.java
+@@ -59,17 +59,20 @@ public class MainActivity extends Activity {
+     private VedaAndroidBridge androidBridge;
+     private ValueCallback<Uri[]> pendingFileChooser;
+     private PermissionRequest pendingWebPermission;
++    private boolean webMediaPermissionRequestPending = false;
+     private TextToSpeech textToSpeech;
+     private SpeechRecognizer speechRecognizer;
+     private String pendingRecognitionLanguage;
+-    private int speechSessionId = 0;
+-    private int pendingRecognitionSessionId = 0;
++    private long speechSessionId = 0;
++    private long pendingRecognitionSessionId = 0;
++    private boolean speechPermissionRequestPending = false;
+     private boolean ttsReady = false;
+     private static final int GOOGLE_SIGN_IN_REQUEST = 44;
+     private FirebaseAuth firebaseAuth;
+     private String pendingSpeech, pendingLanguage;
+     private float pendingPitch = 1f, pendingRate = 1f, pendingVolume = 1f;
+     private Boolean pendingTorchState = null;
++    private boolean torchPermissionRequestPending = false;
+     private boolean bluetoothPermissionRequestPending = false;
+     private static final int REQ_CONTACTS = 47;
+     private String pendingContactKind, pendingContactName, pendingContactText;
+@@ -104,11 +107,25 @@ public class MainActivity extends Activity {
+         if (webView != null && pageTrusted) webView.evaluateJavascript(js, null);
+     }
+ 
++    private static boolean isTrustedAppOrigin(Uri uri) {
++        return uri != null
++                && "https".equalsIgnoreCase(uri.getScheme())
++                && APP_HOST.equalsIgnoreCase(uri.getHost())
++                && (uri.getPort() == -1 || uri.getPort() == 443);
++    }
++    private final Runnable phoneControlSync = () -> {
++        if (webView != null && !isFinishing() && !isDestroyed()) {
++            webView.evaluateJavascript(
++                    "window.VEDASyncPhoneControls && window.VEDASyncPhoneControls()", null);
++        }
++    };
++
+     @Override public void onCreate(Bundle state) {
+         super.onCreate(state);
+         getWindow().setStatusBarColor(android.graphics.Color.rgb(5, 5, 8));
+         getWindow().setNavigationBarColor(android.graphics.Color.rgb(5, 5, 8));
+         textToSpeech = new TextToSpeech(this, status -> {
++            if (isFinishing() || isDestroyed() || textToSpeech == null) return;
+             ttsReady = status == TextToSpeech.SUCCESS;
+             if (ttsReady && pendingSpeech != null) {
+                 String text = pendingSpeech, lang = pendingLanguage;
+@@ -123,7 +140,18 @@ public class MainActivity extends Activity {
+         WebSettings webSettings = webView.getSettings();
+         webSettings.setJavaScriptEnabled(true);
+         webSettings.setDomStorageEnabled(true);
++        // The app is served over HTTPS; local-file access is not needed.
++        // User-selected files continue through the explicit system file picker.
+         webSettings.setAllowFileAccess(false);
++        webSettings.setAllowContentAccess(false);
++        webSettings.setAllowFileAccessFromFileURLs(false);
++        webSettings.setAllowUniversalAccessFromFileURLs(false);
++        // Never allow insecure HTTP subresources inside VEDA's HTTPS page.
++        webSettings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
++        // Enable Chromium Safe Browsing on Android versions that support it.
++        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
++            webSettings.setSafeBrowsingEnabled(true);
++        }
+         webSettings.setMediaPlaybackRequiresUserGesture(false);
+         // The UI is packaged in the APK. Keep normal caching for remote optional
+         // services while the app shell and main screens remain available offline.
+@@ -155,25 +183,39 @@ public class MainActivity extends Activity {
+             }
+             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                 Uri uri = request.getUrl();
+-                if (isTrustedUrl(uri.toString())) return false;
+                 String scheme = uri.getScheme();
+-                if ("https".equals(scheme) || "http".equals(scheme) || "mailto".equals(scheme) || "tel".equals(scheme)) {
+-                    try { startActivity(new Intent(Intent.ACTION_VIEW, uri)); } catch (Exception ignored) { }
++                if (isTrustedAppOrigin(uri)) return false;
++                // External frames must not inherit access to VEDA's JavaScript bridge.
++                if (!request.isForMainFrame()) return true;
++                if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme)
++                        && !"tel".equalsIgnoreCase(scheme) && !"mailto".equalsIgnoreCase(scheme)) {
++                    Toast.makeText(MainActivity.this, "Unsupported link type", Toast.LENGTH_SHORT).show();
++                    return true;
++                }
++                try {
++                    startActivity(new Intent(Intent.ACTION_VIEW, uri));
++                } catch (Exception e) {
++                    Toast.makeText(MainActivity.this, "No app available to open this link", Toast.LENGTH_SHORT).show();
+                 }
+                 return true;
+             }
+         });
+         webView.setWebChromeClient(new WebChromeClient() {
+             @Override public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> filePathCallback, FileChooserParams fileChooserParams) {
+-                if (pendingFileChooser != null) pendingFileChooser.onReceiveValue(null);
++                completePendingFileChooser(null);
++                Uri pageUri = view == null || view.getUrl() == null ? null : Uri.parse(view.getUrl());
++                boolean trustedOrigin = isTrustedAppOrigin(pageUri);
++                if (!trustedOrigin) {
++                    try { filePathCallback.onReceiveValue(null); } catch (Exception ignored) { }
++                    return true;
++                }
+                 pendingFileChooser = filePathCallback;
+                 try {
+                     Intent intent = fileChooserParams.createIntent();
+                     startActivityForResult(intent, 43);
+                     return true;
+                 } catch (Exception e) {
+-                    pendingFileChooser = null;
+-                    filePathCallback.onReceiveValue(null);
++                    completePendingFileChooser(null);
+                     runOnUiThread(() -> Toast.makeText(MainActivity.this, "File picker unavailable", Toast.LENGTH_SHORT).show());
+                     return false;
+                 }
+@@ -185,12 +227,52 @@ public class MainActivity extends Activity {
+                     return;
+                 }
+                 runOnUiThread(() -> {
+-                    boolean camera = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
+-                    boolean mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+-                    if (camera && mic) request.grant(request.getResources());
+-                    else {
+-                        pendingWebPermission = request;
+-                        requestPermissions(new String[]{Manifest.permission.CAMERA, Manifest.permission.RECORD_AUDIO}, 41);
++                    if (webView == null || isFinishing() || isDestroyed()) {
++                        request.deny();
++                        return;
++                    }
++                    Uri permissionOrigin = request.getOrigin();
++                    boolean trustedOrigin = isTrustedAppOrigin(permissionOrigin);
++                    if (!trustedOrigin) {
++                        request.deny();
++                        return;
++                    }
++                    if (webMediaPermissionRequestPending) {
++                        request.deny();
++                        return;
++                    }
++                    if (pendingWebPermission != null) {
++                        try { pendingWebPermission.deny(); } catch (Exception ignored) { }
++                        pendingWebPermission = null;
++                    }
++                    String[] resources = request.getResources();
++                    boolean needsCamera = false, needsMic = false, unsupported = false;
++                    for (String resource : resources) {
++                        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) needsCamera = true;
++                        else if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) needsMic = true;
++                        else unsupported = true;
++                    }
++                    if (unsupported || (!needsCamera && !needsMic)) {
++                        request.deny();
++                        return;
++                    }
++                    boolean cameraGranted = !needsCamera || checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
++                    boolean micGranted = !needsMic || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
++                    if (cameraGranted && micGranted) {
++                        request.grant(resources);
++                        return;
++                    }
++                    java.util.ArrayList<String> missing = new java.util.ArrayList<>();
++                    if (needsCamera && !cameraGranted) missing.add(Manifest.permission.CAMERA);
++                    if (needsMic && !micGranted) missing.add(Manifest.permission.RECORD_AUDIO);
++                    pendingWebPermission = request;
++                    webMediaPermissionRequestPending = true;
++                    try {
++                        requestPermissions(missing.toArray(new String[0]), 41);
++                    } catch (Exception e) {
++                        webMediaPermissionRequestPending = false;
++                        pendingWebPermission = null;
++                        request.deny();
+                     }
+                 });
+             }
+@@ -200,7 +282,7 @@ public class MainActivity extends Activity {
+     }
+ 
+     private void speakNative(String text, String language, float pitch, float rate, float volume) {
+-        if (textToSpeech == null || !ttsReady || text == null || text.trim().isEmpty()) return;
++        if (isFinishing() || isDestroyed() || textToSpeech == null || !ttsReady || text == null || text.trim().isEmpty()) return;
+         Locale locale = Locale.forLanguageTag(language == null ? "en-IN" : language);
+         int result = textToSpeech.setLanguage(locale);
+         if (result == TextToSpeech.LANG_MISSING_DATA || result == TextToSpeech.LANG_NOT_SUPPORTED) {
+@@ -217,79 +299,100 @@ public class MainActivity extends Activity {
+         super.onResume();
+         // Android 10+ returns from the Internet panel asynchronously. Refresh more
+         // than once so the WebView reflects the actual Wi-Fi state after the panel closes.
+-        if (webView != null) {
+-            Runnable sync = () -> {
+-                if (webView != null) webView.evaluateJavascript(
+-                        "window.VEDASyncPhoneControls && window.VEDASyncPhoneControls()", null);
+-            };
+-            webView.postDelayed(sync, 500);
+-            webView.postDelayed(sync, 1200);
+-            webView.postDelayed(sync, 2200);
++        if (webView != null && !isFinishing() && !isDestroyed()) {
++            webView.removeCallbacks(phoneControlSync);
++            webView.postDelayed(phoneControlSync, 500);
++            webView.postDelayed(phoneControlSync, 1200);
++            webView.postDelayed(phoneControlSync, 2200);
+         }
+     }
+ 
+     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+         super.onActivityResult(requestCode, resultCode, data);
+         if (requestCode == GOOGLE_SIGN_IN_REQUEST) {
++            if (resultCode != RESULT_OK || data == null || isFinishing() || isDestroyed()) return;
+             try {
+                 GoogleSignInAccount account = GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException.class);
+-                String idToken = account.getIdToken();
++                String idToken = account == null ? null : account.getIdToken();
+                 if (idToken == null) throw new IllegalStateException("Google ID token missing");
+                 AuthCredential credential = GoogleAuthProvider.getCredential(idToken, null);
+                 firebaseAuth.signInWithCredential(credential).addOnCompleteListener(this, task -> {
++                    if (isFinishing() || isDestroyed()) return;
+                     if (task.isSuccessful()) {
+-                        String token = org.json.JSONObject.quote(idToken);
+-                        evalTrusted("window.VEDAFirebaseNativeToken && window.VEDAFirebaseNativeToken(" + token + ")");
++                        if (webView != null && pageTrusted) {
++                            String token = org.json.JSONObject.quote(idToken);
++                            webView.evaluateJavascript("window.VEDAFirebaseNativeToken && window.VEDAFirebaseNativeToken(" + token + ")", null);
++                        }
+                     } else {
+                         String reason = task.getException() == null ? "Unknown Firebase error" : task.getException().getClass().getSimpleName() + ": " + task.getException().getMessage();
+                         Toast.makeText(this, "Firebase sign-in failed: " + reason, Toast.LENGTH_LONG).show();
+                     }
+                 });
+             } catch (Exception e) {
++                if (isFinishing() || isDestroyed()) return;
+                 String reason = e instanceof ApiException ? "Google status code " + ((ApiException) e).getStatusCode() : e.getClass().getSimpleName() + ": " + e.getMessage();
+                 Toast.makeText(this, "Google sign-in error: " + reason, Toast.LENGTH_LONG).show();
+             }
+             return;
+         }
+-        if (requestCode == 43 && pendingFileChooser != null) {
+-            Uri[] results = (resultCode == RESULT_OK && data != null)
+-                    ? FileChooserParams.parseResult(resultCode, data) : null;
+-            pendingFileChooser.onReceiveValue(results);
+-            pendingFileChooser = null;
++        if (requestCode == 43) {
++            Uri[] results = null;
++            if (resultCode == RESULT_OK && data != null) {
++                try { results = FileChooserParams.parseResult(resultCode, data); }
++                catch (Exception ignored) { results = null; }
++            }
++            // Do not return a selected file if the WebView left VEDA while the picker was open.
++            Uri currentPageUri = webView == null || webView.getUrl() == null
++                    ? null : Uri.parse(webView.getUrl());
++            if (!isTrustedAppOrigin(currentPageUri) || isFinishing() || isDestroyed()) {
++                results = null;
++            }
++            completePendingFileChooser(results);
++        }
++    }
++
++    private void completePendingFileChooser(Uri[] results) {
++        ValueCallback<Uri[]> callback = pendingFileChooser;
++        pendingFileChooser = null;
++        if (callback != null) {
++            try { callback.onReceiveValue(results); } catch (Exception ignored) { }
+         }
+     }
+ 
+     @Override public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] results) {
+         super.onRequestPermissionsResult(requestCode, permissions, results);
+         if (requestCode == 42) {
+-            if (pendingTorchState != null && checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+-                boolean desired = pendingTorchState;
+-                pendingTorchState = null;
+-                boolean ok = androidBridge != null && androidBridge.applyTorch(desired);
+-                if (webView != null) webView.post(() -> webView.evaluateJavascript("window.VEDATorchResult && window.VEDATorchResult(" + desired + "," + ok + ")", null));
+-            } else {
+-                pendingTorchState = null;
+-                if (webView != null) webView.post(() -> webView.evaluateJavascript("window.VEDATorchResult && window.VEDATorchResult(false,false)", null));
+-            }
++            torchPermissionRequestPending = false;
++            Boolean desiredState = pendingTorchState;
++            pendingTorchState = null;
++            if (desiredState == null || isFinishing() || isDestroyed() || webView == null) return;
++            boolean desired = desiredState;
++            boolean granted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
++            boolean ok = granted && androidBridge != null && androidBridge.applyTorch(desired);
++            webView.post(() -> {
++                if (webView != null && !isFinishing() && !isDestroyed()) {
++                    webView.evaluateJavascript("window.VEDATorchResult && window.VEDATorchResult(" + desired + "," + ok + ")", null);
++                }
++            });
+             return;
+         }
+         if (requestCode == 45) {
+-            int sessionId = pendingRecognitionSessionId;
+-            pendingRecognitionSessionId = 0;
+-            if (sessionId != 0 && sessionId == speechSessionId
+-                    && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+-                startNativeRecognition(pendingRecognitionLanguage, sessionId);
+-            } else if (sessionId == speechSessionId && sessionId != 0) {
+-                notifyWebSpeechError("not-allowed");
++            speechPermissionRequestPending = false;
++            final long session = pendingRecognitionSessionId;
++            if (session != speechSessionId) return;
++            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
++                startNativeRecognition(pendingRecognitionLanguage, session);
++            } else {
++                notifyWebSpeechError("not-allowed", session);
+             }
+             return;
+         }
+         if (requestCode == 46) {
+             bluetoothPermissionRequestPending = false;
+-            if (webView != null) webView.postDelayed(() -> {
+-                if (webView != null) webView.evaluateJavascript(
+-                        "window.VEDASyncPhoneControls && window.VEDASyncPhoneControls()", null);
+-            }, 300);
++            if (webView != null && !isFinishing() && !isDestroyed()) {
++                webView.removeCallbacks(phoneControlSync);
++                webView.postDelayed(phoneControlSync, 300);
++            }
+             return;
+         }
+         if (requestCode == REQ_CONTACTS) {
+@@ -301,29 +404,46 @@ public class MainActivity extends Activity {
+             }
+             return;
+         }
+-        if (requestCode == 41 && pendingWebPermission != null) {
+-            boolean granted = checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+-                    && checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED;
+-            if (granted) pendingWebPermission.grant(pendingWebPermission.getResources());
+-            else pendingWebPermission.deny();
++        if (requestCode == 41) {
++            webMediaPermissionRequestPending = false;
++            PermissionRequest request = pendingWebPermission;
+             pendingWebPermission = null;
++            if (request == null) return;
++            boolean needsCamera = false, needsMic = false;
++            for (String resource : request.getResources()) {
++                if (PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource)) needsCamera = true;
++                if (PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource)) needsMic = true;
++            }
++            boolean granted = (!needsCamera || checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED)
++                    && (!needsMic || checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED);
++            // The page may have navigated while Android's runtime permission dialog was open.
++            Uri currentPageUri = webView == null || webView.getUrl() == null
++                    ? null : Uri.parse(webView.getUrl());
++            boolean currentPageTrusted = isTrustedAppOrigin(currentPageUri);
++            if (granted && currentPageTrusted && !isFinishing() && !isDestroyed()) {
++                request.grant(request.getResources());
++            } else {
++                request.deny();
++            }
+         }
+     }
+ 
+-    private void notifyWebSpeechResult(String value) {
+-        if (webView != null) webView.post(() -> evalTrusted(
+-                "window.VEDANativeSpeechResult && window.VEDANativeSpeechResult(" + org.json.JSONObject.quote(value) + ")"));
++    private void notifyWebSpeechResult(String value, long session) {
++        if (webView != null) webView.post(() -> {
++            if (session == speechSessionId) webView.evaluateJavascript("window.VEDANativeSpeechResult && window.VEDANativeSpeechResult(" + org.json.JSONObject.quote(value) + ")", null);
++        });
+     }
+ 
+-    private void notifyWebSpeechError(String error) {
+-        if (webView != null) webView.post(() -> webView.evaluateJavascript(
+-                "window.VEDANativeSpeechError && window.VEDANativeSpeechError(" + org.json.JSONObject.quote(error) + ")", null));
++    private void notifyWebSpeechError(String error, long session) {
++        if (webView != null) webView.post(() -> {
++            if (session == speechSessionId) webView.evaluateJavascript("window.VEDANativeSpeechError && window.VEDANativeSpeechError(" + org.json.JSONObject.quote(error) + ")", null);
++        });
+     }
+ 
+-    private void startNativeRecognition(String language, int sessionId) {
+-        if (sessionId == 0 || sessionId != speechSessionId) return;
++    private void startNativeRecognition(String language, long session) {
++        if (session != speechSessionId || isFinishing() || isDestroyed()) return;
+         if (speechRecognizer == null) {
+-            notifyWebSpeechError("unavailable");
++            notifyWebSpeechError("unavailable", session);
+             return;
+         }
+         try {
+@@ -335,18 +455,18 @@ public class MainActivity extends Activity {
+                 @Override public void onBufferReceived(byte[] buffer) { }
+                 @Override public void onEndOfSpeech() { }
+                 @Override public void onError(int error) {
+-                    if (sessionId != speechSessionId) return;
++                    if (session != speechSessionId) return;
+                     String code = error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ? "not-allowed"
+                             : error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "no-speech"
+                             : error == SpeechRecognizer.ERROR_NETWORK || error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ? "network"
+                             : "recognition-failed";
+-                    notifyWebSpeechError(code);
++                    notifyWebSpeechError(code, session);
+                 }
+                 @Override public void onResults(Bundle results) {
+-                    if (sessionId != speechSessionId) return;
++                    if (session != speechSessionId) return;
+                     java.util.ArrayList<String> matches = results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+-                    if (matches != null && !matches.isEmpty() && matches.get(0) != null) notifyWebSpeechResult(matches.get(0));
+-                    else notifyWebSpeechError("no-speech");
++                    if (matches != null && !matches.isEmpty() && matches.get(0) != null) notifyWebSpeechResult(matches.get(0), session);
++                    else notifyWebSpeechError("no-speech", session);
+                 }
+                 @Override public void onPartialResults(Bundle partialResults) { }
+                 @Override public void onEvent(int eventType, Bundle params) { }
+@@ -359,7 +479,7 @@ public class MainActivity extends Activity {
+             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1);
+             speechRecognizer.startListening(intent);
+         } catch (Exception e) {
+-            notifyWebSpeechError("unavailable");
++            notifyWebSpeechError("unavailable", session);
+         }
+     }
+ 
+@@ -540,23 +660,26 @@ public class MainActivity extends Activity {
+         @JavascriptInterface public void startSpeechRecognition(String token, String language) {
+             if (!authorized(token)) return;
+             runOnUiThread(() -> {
+-                final int sessionId = ++speechSessionId;
+-                pendingRecognitionSessionId = sessionId;
++                if (isFinishing() || isDestroyed()) return;
++                final long session = ++speechSessionId;
++                pendingRecognitionSessionId = session;
+                 pendingRecognitionLanguage = language;
+                 if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+-                    requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 45);
++                    if (!speechPermissionRequestPending) {
++                        speechPermissionRequestPending = true;
++                        requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 45);
++                    }
+                     return;
+                 }
+-                pendingRecognitionSessionId = 0;
+-                startNativeRecognition(language, sessionId);
++                startNativeRecognition(language, session);
+             });
+         }
+ 
+         @JavascriptInterface public void stopSpeechRecognition(String token) {
+             if (!authorized(token)) return;
+             runOnUiThread(() -> {
+-                ++speechSessionId;
+-                pendingRecognitionSessionId = 0;
++                if (isFinishing() || isDestroyed()) return;
++                speechSessionId++;
+                 if (speechRecognizer != null) {
+                     try { speechRecognizer.cancel(); } catch (Exception ignored) { }
+                 }
+@@ -566,6 +689,7 @@ public class MainActivity extends Activity {
+         @JavascriptInterface public boolean speakText(String token, String text, String language, float pitch, float rate, float volume) {
+             if (!authorized(token)) return false;
+             runOnUiThread(() -> {
++                if (isFinishing() || isDestroyed() || textToSpeech == null) return;
+                 if (ttsReady) speakNative(text, language, pitch, rate, volume);
+                 else {
+                     pendingSpeech = text;
+@@ -578,12 +702,26 @@ public class MainActivity extends Activity {
+             return true;
+         }
+ 
++        @JavascriptInterface public void stopSpeaking(String token) {
++            if (!authorized(token)) return;
++            runOnUiThread(() -> {
++                if (isFinishing() || isDestroyed()) return;
++                pendingSpeech = null;
++                if (textToSpeech != null) {
++                    try { textToSpeech.stop(); } catch (Exception ignored) { }
++                }
++            });
++        }
++
+         @JavascriptInterface public boolean setTorch(String token, boolean enabled) {
+             if (!authorized(token)) return false;
+             runOnUiThread(() -> {
+                 if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+                     pendingTorchState = enabled;
+-                    requestPermissions(new String[]{Manifest.permission.CAMERA}, 42);
++                    if (!torchPermissionRequestPending) {
++                        torchPermissionRequestPending = true;
++                        requestPermissions(new String[]{Manifest.permission.CAMERA}, 42);
++                    }
+                     return;
+                 }
+                 boolean ok = applyTorch(enabled);
+@@ -613,28 +751,44 @@ public class MainActivity extends Activity {
+         @JavascriptInterface public boolean launchApp(String token, String appName) {
+             if (!authorized(token)) return false;
+             String name = appName == null ? "" : appName.trim().toLowerCase(Locale.ROOT);
+-            // Prefer the installed YouTube app, but fall back to its web URL if
+-            // the package has no launch activity (or Android cannot resolve it).
++            // Resolve package launch intents on the UI thread and report missing apps clearly.
+             if ("youtube".equals(name)) {
+                 runOnUiThread(() -> {
+                     try {
+-                        Intent youtube = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"));
+-                        youtube.setPackage("com.google.android.youtube");
+-                        youtube.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+-                        startActivity(youtube);
+-                    } catch (Exception appError) {
+-                        try {
+-                            Intent web = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"));
+-                            web.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+-                            startActivity(web);
+-                        } catch (Exception webError) {
+-                            Toast.makeText(MainActivity.this, "YouTube app and browser are unavailable", Toast.LENGTH_SHORT).show();
++                        Intent launch = getPackageManager().getLaunchIntentForPackage("com.google.android.youtube");
++                        if (launch != null) {
++                            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
++                            startActivity(launch);
++                            return;
+                         }
++                    } catch (Exception ignored) { }
++                    try {
++                        Intent web = new Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com"));
++                        web.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
++                        startActivity(web);
++                    } catch (Exception webError) {
++                        Toast.makeText(MainActivity.this, "YouTube app and browser are unavailable", Toast.LENGTH_SHORT).show();
+                     }
+                 });
+                 return true;
+             }
+-            String packageName;
++
++            if ("camera".equals(name)) {
++                runOnUiThread(() -> {
++                    try { startActivity(new Intent("android.media.action.IMAGE_CAPTURE")); }
++                    catch (Exception e) { Toast.makeText(MainActivity.this, "Camera app unavailable", Toast.LENGTH_SHORT).show(); }
++                });
++                return true;
++            }
++            if ("settings".equals(name)) {
++                runOnUiThread(() -> {
++                    try { startActivity(new Intent(Settings.ACTION_SETTINGS)); }
++                    catch (Exception e) { Toast.makeText(MainActivity.this, "Settings unavailable", Toast.LENGTH_SHORT).show(); }
++                });
++                return true;
++            }
++
++            final String packageName;
+             switch (name) {
+                 case "maps": packageName = "com.google.android.apps.maps"; break;
+                 case "chrome": packageName = "com.android.chrome"; break;
+@@ -651,18 +805,28 @@ public class MainActivity extends Activity {
+                 case "settings":
+                     runOnUiThread(() -> startActivity(new Intent(Settings.ACTION_SETTINGS)));
+                     return true;
+-                default:
+-                    packageName = findLaunchablePackage(name);
+-                    if (packageName == null) return false;
++                default: {
++                    String found = findLaunchablePackage(name);
++                    if (found == null) return false;
++                    packageName = found;
+                     break;
++                }
+             }
+-            try {
+-                Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
+-                if (launch == null) return false;
+-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+-                runOnUiThread(() -> { try { startActivity(launch); } catch (Exception e) { Toast.makeText(MainActivity.this, "Could not open " + appName, Toast.LENGTH_SHORT).show(); } });
+-                return true;
+-            } catch (Exception e) { return false; }
++
++            runOnUiThread(() -> {
++                try {
++                    Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
++                    if (launch == null) {
++                        Toast.makeText(MainActivity.this, appName + " is not installed or cannot be opened", Toast.LENGTH_SHORT).show();
++                        return;
++                    }
++                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
++                    startActivity(launch);
++                } catch (Exception e) {
++                    Toast.makeText(MainActivity.this, "Could not open " + appName, Toast.LENGTH_SHORT).show();
++                }
++            });
++            return true;
+         }
+ 
+ 
+@@ -827,11 +991,32 @@ public class MainActivity extends Activity {
+     }
+ 
+     @Override protected void onDestroy() {
+-        ++speechSessionId;
+-        pendingRecognitionSessionId = 0;
+-        if (webView != null) { webView.removeJavascriptInterface("VEDAAndroid"); webView.destroy(); }
+-        if (textToSpeech != null) { textToSpeech.stop(); textToSpeech.shutdown(); }
+-        if (speechRecognizer != null) { speechRecognizer.destroy(); speechRecognizer = null; }
++        // Invalidate queued permission results and recognition callbacks before releasing native services.
++        speechSessionId++;
++        pendingRecognitionSessionId = speechSessionId;
++        pendingSpeech = null;
++        speechPermissionRequestPending = false;
++        pendingTorchState = null;
++        torchPermissionRequestPending = false;
++        bluetoothPermissionRequestPending = false;
++        webMediaPermissionRequestPending = false;
++        if (pendingWebPermission != null) {
++            try { pendingWebPermission.deny(); } catch (Exception ignored) { }
++            pendingWebPermission = null;
++        }
++        completePendingFileChooser(null);
++        if (webView != null) webView.removeCallbacks(phoneControlSync);
++        if (speechRecognizer != null) {
++            try { speechRecognizer.cancel(); } catch (Exception ignored) { }
++            speechRecognizer.destroy();
++            speechRecognizer = null;
++        }
++        if (textToSpeech != null) {
++            try { textToSpeech.stop(); } catch (Exception ignored) { }
++            textToSpeech.shutdown();
++            textToSpeech = null;
++        }
++        if (webView != null) { webView.removeJavascriptInterface("VEDAAndroid"); webView.destroy(); webView = null; }
+         super.onDestroy();
+     }
+ }
+\ No newline at end of file
+diff --git a/app.js b/app.js
+index a596119..c0d96cb 100644
+--- a/app.js
++++ b/app.js
+@@ -73,7 +73,7 @@ const savePrefs = () => store.set('prefs', Object.fromEntries(Object.keys(DEFAUL
+ let MEM = store.get('mem', []);       // [{tag,text,ts}]
+ let HIST = store.get('hist', []);     // [{k,t,s,ts}]
+ const convo = [];                     // chat context sent to the server
+-let inFlight = false;
++let inFlight = false, chatRequestController = null, voiceRequestController = null;
+ 
+ 
+ /* ---------- Google account + Firestore sync ---------- */
+@@ -245,7 +245,13 @@ function setState(s) {
+   $('#stateTxt').textContent = LABEL[s](); $('#micBtn').classList.toggle('live', s === 'listening');
+   $('#micBtn').setAttribute('aria-label', s === 'listening' ? 'Stop listening' : 'Activate voice');
+ }
++let frameId = null;
++function startFrame() {
++  if (frameId === null && !document.hidden) frameId = requestAnimationFrame(frame);
++}
+ function frame() {
++  frameId = null;
++  if (document.hidden) return;
+   t += 1 / 60; let tg;
+   if (S.state === 'listening') tg = .32 + .4 * Math.abs(Math.sin(t * 7.3) * Math.sin(t * 3.1 + 1)) + Math.random() * .12;
+   else if (S.state === 'thinking') tg = .14 + .06 * Math.sin(t * 9);
+@@ -253,8 +259,60 @@ function frame() {
+   else tg = .06 + .04 * Math.sin(t * 1.6);
+   amp += (tg - amp) * .16; orb.style.setProperty('--amp', amp.toFixed(3));
+   if (S.tab === 'home' && !(S.focus && Math.floor(t * 60) % 2)) { draw(); if (typeof drawEmotionRing === 'function') drawEmotionRing(cx, 260, t); }
+-  requestAnimationFrame(frame);
++  startFrame();
+ }
++document.addEventListener('visibilitychange', () => {
++  if (document.hidden) {
++    if (frameId !== null) cancelAnimationFrame(frameId);
++    frameId = null;
++    stopClock();
++    // Cancel an in-flight standard chat request when VEDA is backgrounded.
++    if (chatRequestController) { chatRequestController.abort(); chatRequestController = null; }
++    // Stop an active microphone session as well as speech output when VEDA is backgrounded.
++    // This prevents native/browser recognition from continuing or submitting a late result.
++    if (S.state === 'listening') cancelConvo();
++    else {
++      // Invalidate an in-flight voice answer too; otherwise it could speak after returning from background.
++      convoId++;
++      if (voiceRequestController) { voiceRequestController.abort(); voiceRequestController = null; }
++      stopSpeechOutput();
++    }
++    // Cancel any demo scan so its delayed UI updates do not run in the background.
++    clearVisionTimers();
++    const visionOverlay = $('#vision');
++    if (visionOverlay && visionOverlay.classList.contains('show') && !stream) {
++      $('#ret').classList.remove('scanning');
++      $('#visAns').textContent = 'Vision scan paused while VEDA is in the background. Tap a question or shutter to scan again.';
++      $('#demoTag').textContent = 'DEMO SCENE';
++    }
++    // Invalidate pending Vision work when VEDA is backgrounded.
++    visionSession++;
++    if (visionRequestController) { visionRequestController.abort(); visionRequestController = null; }
++    // Invalidate pending Screen Read work and stop speech tied to a hidden screen.
++    srSession++;
++    if (srRequestController) { srRequestController.abort(); srRequestController = null; }
++    stopSpeechOutput();
++    // Release camera hardware when VEDA is backgrounded.
++    if (stream) {
++      stream.getTracks().forEach(track => track.stop());
++      stream = null;
++      liveCam = false;
++      const video = $('#video');
++      if (video) { video.pause(); video.srcObject = null; video.hidden = true; }
++      const demo = $('#demoImg');
++      if (demo) demo.hidden = false;
++      const answer = $('#visAns');
++      if (answer && $('#vision').classList.contains('show')) {
++        answer.textContent = 'Camera paused while VEDA is in the background. Reopen Camera Vision to use it again.';
++      }
++      const tag = $('#demoTag');
++      if (tag) tag.textContent = 'CAMERA PAUSED';
++    }
++  } else {
++    startFrame();
++    startClock();
++  }
++});
+ function draw() {
+   const W = 520, c = W / 2, [r, g, b] = S.rgb; cx.clearRect(0, 0, W, W);
+   const base = S.orbStyle === 'minimal' ? 118 : 136;
+@@ -279,13 +337,38 @@ function draw() {
+ }
+ 
+ /* ---------- AI backend ---------- */
+-async function callAPI(payload, out) {
+-  const res = await fetch(API_BASE + '/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) });
+-  const data = await res.json().catch(() => ({}));
+-  if (!res.ok) throw new Error(data.error || ('Server error ' + res.status));
+-  if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('The AI server returned an empty reply.');
+-  if (out && Array.isArray(data.actions)) out.actions = data.actions.slice(0, 4);
+-  return data.reply.trim();
++async function callAPI(payload, externalSignal, out) {
++  // Render's free instance can take time to wake. Bound the wait so the UI
++  // can recover instead of leaving the chat request pending indefinitely.
++  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
++  const timeout = controller ? setTimeout(() => controller.abort(), 90000) : null;
++  const abortFromVision = () => { if (controller) controller.abort(); };
++  if (externalSignal) {
++    if (externalSignal.aborted) abortFromVision();
++    else externalSignal.addEventListener('abort', abortFromVision, { once: true });
++  }
++  try {
++    const res = await fetch(API_BASE + '/api/chat', {
++      method: 'POST',
++      headers: { 'Content-Type': 'application/json' },
++      body: JSON.stringify(payload),
++      ...(controller ? { signal: controller.signal } : {})
++    });
++    const data = await res.json().catch(() => ({}));
++    if (!res.ok) throw new Error(data.error || ('Server error ' + res.status));
++    if (typeof data.reply !== 'string' || !data.reply.trim()) throw new Error('The AI server returned an empty reply.');
++    if (out && Array.isArray(data.actions)) out.actions = data.actions.slice(0, 4);
++    return data.reply.trim();
++  } catch (e) {
++    if (e && e.name === 'AbortError') {
++      if (externalSignal && externalSignal.aborted) throw e;
++      throw new Error('VEDA server took too long to respond. Please try again.');
++    }
++    throw e;
++  } finally {
++    if (timeout !== null) clearTimeout(timeout);
++    if (externalSignal) externalSignal.removeEventListener('abort', abortFromVision);
++  }
+ }
+ /* ---------- phone actions (Android app only) ---------- */
+ function localIso() {
+@@ -454,7 +537,7 @@ async function ask(text, opt = {}) {
+   const native = NATIVE_LEVEL >= 3 && S.engine === 'cloud' && payload.mode === 'chat' && !opt.noHistory && !opt.image;
+   if (native) { payload.native = true; payload.clientTime = localIso(); try { payload.tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC'; } catch (_) { payload.tz = 'UTC'; } }
+   const out = {};
+-  const reply = await callAPI(payload, out);
++  const reply = await callAPI(payload, opt.signal, out);
+   if (native && out.actions && out.actions.length) addActionCard(await runNativeActions(out.actions));
+   if (!opt.noHistory) {
+     convo.push({ role: 'user', content: text.slice(0, 2000) }, { role: 'model', content: opt.mode === 'build' ? '(Built the requested page.)' : reply.slice(0, 1500) });
+@@ -463,33 +546,76 @@ async function ask(text, opt = {}) {
+   return reply;
+ }
+ async function warmUp() {
++  if (navigator.onLine === false) {
++    $('#engineDot').classList.add('off');
++    return;
++  }
++  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
++  const timeout = controller ? setTimeout(() => controller.abort(), 90000) : null;
+   try {
+-    const r = await fetch(API_BASE + '/health'); const d = await r.json();
++    const r = await fetch(API_BASE + '/health', controller ? { signal: controller.signal } : undefined);
++    const d = await r.json();
++    if (!r.ok) throw new Error('Health check failed: ' + r.status);
+     if (!d.configured) toast('Server is online, but the Gemini key is not set yet');
+     $('#engineDot').classList.toggle('off', !d.configured);
+-  } catch (e) { $('#engineDot').classList.add('off'); }
++  } catch (e) {
++    $('#engineDot').classList.add('off');
++  } finally {
++    if (timeout !== null) clearTimeout(timeout);
++  }
+ }
++window.addEventListener('offline', () => {
++  $('#engineDot').classList.add('off');
++  toast('Internet connection lost · VEDA cloud engine is offline');
++});
++window.addEventListener('online', () => {
++  $('#engineDot').classList.add('off');
++  toast('Internet restored · reconnecting VEDA…');
++  warmUp();
++});
+ 
+ /* ---------- speech ---------- */
+ const voices = () => ('speechSynthesis' in window ? speechSynthesis.getVoices() : []);
+-let activeGeminiAudio = null;
++let activeGeminiAudio = null, activeGeminiAudioUrl = null, speechRequestController = null, speechOutputSession = 0;
+ function stopSpeechOutput() {
++  speechOutputSession++;
++  if (speechRequestController) { try { speechRequestController.abort(); } catch (e) {} speechRequestController = null; }
++  // Stop device TTS too, so a new reply or cancellation cannot overlap old speech.
++  if (VEDANative && typeof VEDANative.stopSpeaking === 'function') {
++    try { VEDANative.stopSpeaking(); } catch (e) {}
++  }
+   if (activeGeminiAudio) {
+     try { activeGeminiAudio.pause(); activeGeminiAudio.currentTime = 0; } catch (e) {}
+     activeGeminiAudio = null;
+   }
++  if (activeGeminiAudioUrl) { try { URL.revokeObjectURL(activeGeminiAudioUrl); } catch (e) {} activeGeminiAudioUrl = null; }
+   if (window.speechSynthesis) window.speechSynthesis.cancel();
+ }
+ async function speak(text, force) {
+   if (!force && !S.speak) return;
+   const clean = stripMd(text), L = detectLang(clean);
+   const language = L === 'HI' ? 'hi-IN' : L === 'BN' ? 'bn-IN' : 'en-IN';
++  stopSpeechOutput();
++  const session = speechOutputSession;
++  let audioUrl = null;
+   try {
+-    const res = await fetch(API_BASE + '/api/tts', {
+-      method: 'POST', headers: { 'Content-Type': 'application/json' },
+-      body: JSON.stringify({ text: clean, voice: (VOICE_AGENTS[S.voiceAgent] || VOICE_AGENTS.jarvis).voice, style: (VOICE_AGENTS[S.voiceAgent] || VOICE_AGENTS.jarvis).style, language })
+-    });
++    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
++    speechRequestController = controller;
++    const requestTimeout = controller ? setTimeout(() => controller.abort(), 60000) : null;
++    let res;
++    try {
++      res = await fetch(API_BASE + '/api/tts', {
++        method: 'POST', headers: { 'Content-Type': 'application/json' },
++        body: JSON.stringify({ text: clean, voice: (VOICE_AGENTS[S.voiceAgent] || VOICE_AGENTS.jarvis).voice, style: (VOICE_AGENTS[S.voiceAgent] || VOICE_AGENTS.jarvis).style, language }),
++        ...(controller ? { signal: controller.signal } : {})
++      });
++    } finally {
++      if (requestTimeout !== null) clearTimeout(requestTimeout);
++      if (speechRequestController === controller) speechRequestController = null;
++    }
++    if (session !== speechOutputSession) return;
+     const data = await res.json().catch(() => ({}));
++    if (session !== speechOutputSession) return;
+     if (!res.ok || typeof data.audio !== 'string' || !data.audio) throw new Error(data.error || 'No audio returned');
+     const raw = atob(data.audio), bytes = new Uint8Array(raw.length);
+     for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+@@ -511,21 +637,41 @@ async function speak(text, force) {
+     } else {
+       blob = new Blob([bytes], { type: data.mimeType || 'audio/wav' });
+     }
+-    const audioUrl = URL.createObjectURL(blob), audio = new Audio(audioUrl);
+-    activeGeminiAudio = audio;
++    audioUrl = URL.createObjectURL(blob);
++    const audio = new Audio(audioUrl);
++    activeGeminiAudio = audio; activeGeminiAudioUrl = audioUrl;
+     audio.playbackRate = Math.max(.75, Math.min(1.5, S.speed * (VOICE_AGENTS[S.voiceAgent] || VOICE_AGENTS.jarvis).speed));
+     audio.volume = S.whisper ? .25 : 1;
+     await new Promise((resolve, reject) => {
+-      const finish = () => { URL.revokeObjectURL(audioUrl); if (activeGeminiAudio === audio) activeGeminiAudio = null; resolve(); };
++      let settled = false;
++      const cleanup = () => {
++        audio.onended = audio.onpause = audio.onerror = null;
++        if (audioUrl) { URL.revokeObjectURL(audioUrl); audioUrl = null; }
++        if (activeGeminiAudio === audio) { activeGeminiAudio = null; activeGeminiAudioUrl = null; }
++      };
++      const finish = () => { if (settled) return; settled = true; cleanup(); resolve(); };
++      const fail = () => { if (settled) return; settled = true; cleanup(); reject(new Error('Audio playback failed')); };
+       audio.onended = finish;
+-      audio.onerror = () => { URL.revokeObjectURL(audioUrl); if (activeGeminiAudio === audio) activeGeminiAudio = null; reject(new Error('Audio playback failed')); };
+-      audio.play().catch(reject);
++      audio.onpause = () => { if (session !== speechOutputSession) finish(); };
++      audio.onerror = fail;
++      audio.play().catch(fail);
+     });
+     return;
+   } catch (e) {
++    if (audioUrl) { try { URL.revokeObjectURL(audioUrl); } catch (x) {} audioUrl = null; }
++    if (session !== speechOutputSession) return;
+     if (activeGeminiAudio) { try { activeGeminiAudio.pause(); } catch (x) {} activeGeminiAudio = null; }
+-    // Cloud voice is the selected output engine. Never silently fall back to
+-    // Android/browser TTS, which ignores the Gemini male/female voice choice.
++    if (e && e.name === 'AbortError') return;
++    // Keep voice replies audible on Android when cloud TTS is temporarily unavailable.
++    // The native engine respects the selected language, pitch, speed and whisper volume.
++    if (VEDANative && typeof VEDANative.speakText === 'function') {
++      try {
++        if (VEDANative.speakText(clean, language, S.pitch, S.speed, S.whisper ? .25 : 1)) {
++          toast('Cloud voice unavailable · using device voice');
++          return;
++        }
++      } catch (nativeError) {}
++    }
+     toast('Gemini Cloud TTS unavailable · check server/model');
+     return;
+   }
+@@ -542,7 +688,7 @@ function startListening() {
+   if (S.engine === 'shield') { toast('Privacy Shield: voice input uses your browser speech service, so it is off. Type in Chat.'); go('chat'); $('#chatIn').focus(); return; }
+   if (VEDANative && typeof VEDANative.startSpeechRecognition === 'function') {
+     const id = ++convoId;
+-    if (window.speechSynthesis) window.speechSynthesis.cancel();
++    stopSpeechOutput();
+     setState('listening'); subUser.textContent = ''; subAi.textContent = '';
+     window.VEDANativeSpeechResult = text => {
+       if (id !== convoId) return;
+@@ -560,7 +706,7 @@ function startListening() {
+     return;
+   }
+   if (!SRClass) { toast('Voice input is not supported in this browser. Try Chrome, or type in Chat.'); go('chat'); $('#chatIn').focus(); return; }
+-  const id = ++convoId; if (window.speechSynthesis) window.speechSynthesis.cancel(); setState('listening'); subUser.textContent = ''; subAi.textContent = '';
++  const id = ++convoId; stopSpeechOutput(); setState('listening'); subUser.textContent = ''; subAi.textContent = '';
+   let finalText = '', failed = false;
+   const r = rec = new SRClass();
+   r.lang = SPEECH_LANGS[S.speechLang][1]; r.interimResults = true; r.continuous = false; r.maxAlternatives = 1;
+@@ -583,17 +729,22 @@ function startListening() {
+ }
+ async function handleVoice(text, id) {
+   applyMood(text); setLang(detectLang(text)); setState('thinking');
++  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
++  voiceRequestController = controller;
+   try {
+-    const reply = await ask(text, { source: 'voice' });
++    const reply = await ask(text, { source: 'voice', signal: controller && controller.signal });
+     if (id !== convoId) return;
+     addHistory('voice', text, reply); setState('speaking');
+     await Promise.all([typeWords(subAi, stripMd(reply), id), speak(reply)]);
+   } catch (e) {
+-    if (id !== convoId) return; subAi.textContent = friendlyError(e);
++    if (id !== convoId) return;
++    if (!e || e.name !== 'AbortError') subAi.textContent = friendlyError(e);
++  } finally {
++    if (voiceRequestController === controller) voiceRequestController = null;
+   }
+   if (id === convoId) setState('idle');
+ }
+-function cancelConvo() { convoId++; if (VEDANative && VEDANative.stopSpeechRecognition) { try { VEDANative.stopSpeechRecognition(); } catch (e) {} } if (rec) { try { rec.abort(); } catch (e) {} rec = null; } if (window.speechSynthesis) window.speechSynthesis.cancel(); setState('idle'); }
++function cancelConvo() { convoId++; if (voiceRequestController) { voiceRequestController.abort(); voiceRequestController = null; } if (VEDANative && VEDANative.stopSpeechRecognition) { try { VEDANative.stopSpeechRecognition(); } catch (e) {} } if (rec) { try { rec.abort(); } catch (e) {} rec = null; } stopSpeechOutput(); setState('idle'); }
+ function onMic() { go('home'); closeAll(); S.state === 'listening' ? cancelConvo() : startListening(); }
+ $('#micBtn').onclick = onMic; $('#orbWrap').onclick = onMic; $('#chatMic').onclick = onMic;
+ $('#orbWrap').onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onMic(); } };
+@@ -692,20 +843,26 @@ async function sendChat(text, opt = {}) {
+   if (!opt.retry) addMsg('user', text);
+   applyMood(text); setLang(detectLang(text));
+   inFlight = true; $('#sendBtn').disabled = true;
++  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
++  chatRequestController = controller;
+   const ty = document.createElement('div'); ty.className = 'msg ai'; ty.innerHTML = '<div class="bubble glass typing"><i></i><i></i><i></i></div>';
+   msgs.appendChild(ty); msgs.scrollTop = msgs.scrollHeight;
+   try {
+     const build = isBuild(text);
+     if (build && S.engine === 'cloud' && typeof isMultiTask === 'function' && isMultiTask(text)) { ty.remove(); await runMultiAgent(text); return; }
+-    const reply = await ask(text, { mode: build ? 'build' : 'chat' });
++    const reply = await ask(text, { mode: build ? 'build' : 'chat', signal: controller && controller.signal });
+     ty.remove();
+     const html = build ? extractHtml(reply) : '';
+     if (html) { addMsg('ai', reply.replace(/```[\s\S]*?(```|$)/g, '').trim() || 'Here is your build. Preview it below, or download the code.'); addBuilder(html, text); }
+     else addMsg('ai', reply);
+     addHistory('chat', text, html ? 'Built a page: ' + text : reply);
+   } catch (e) {
+-    ty.remove(); addMsg('ai', 'Connection issue: ' + friendlyError(e), { error: true, retry: text });
+-  } finally { inFlight = false; $('#sendBtn').disabled = !chatIn.value.trim(); }
++    ty.remove();
++    if (!e || e.name !== 'AbortError') addMsg('ai', 'Connection issue: ' + friendlyError(e), { error: true, retry: text });
++  } finally {
++    if (chatRequestController === controller) chatRequestController = null;
++    inFlight = false; $('#sendBtn').disabled = !chatIn.value.trim();
++  }
+ }
+ 
+ function addBuilder(html, prompt) {
+@@ -832,7 +989,7 @@ $('#sheetBody').addEventListener('click', async e => {
+     finally { btn.disabled = false; btn.innerHTML = '<i data-lucide="sparkles"></i>Analyze &amp; Reply'; icons(); }
+     return;
+   }
+-  const app = e.target.closest('[data-app]'); if (app) { const name = app.dataset.app; closeAll(); if (!androidBridge || typeof androidBridge.launchApp !== 'function') { toast('Open App needs the VEDA Android app'); return; } const ok = androidBridge.launchApp(name); toast(ok ? 'Opening ' + name : name + ' is not installed or could not be opened'); return; }
++  const app = e.target.closest('[data-app]'); if (app) { const name = app.dataset.app; closeAll(); if (!androidBridge || typeof androidBridge.launchApp !== 'function') { toast('Open App needs the VEDA Android app'); return; } const requested = androidBridge.launchApp(name); toast(requested ? 'Trying to open ' + name + '…' : name + ' is not supported by this launcher'); return; }
+   if (e.target.closest('#waDraft')) {
+     const btn = e.target.closest('#waDraft'), box = $('#waMsg'); btn.disabled = true;
+     try { box.value = await ask(`Rewrite this as a clear, natural WhatsApp message. Keep the original meaning and match the current persona's tone. Output only the message: ${box.value}`, { source: 'voice', noHistory: true }); }
+@@ -846,7 +1003,7 @@ $('#sheetBody').addEventListener('click', async e => {
+     window.location.href = 'https://wa.me/' + number + '?text=' + encodeURIComponent(message);
+   }
+ });
+-$('[data-agent]').forEach(b => b.onclick = () => { go('chat'); setTimeout(() => sendChat(b.dataset.agent), 350); });
++$$('[data-agent]').forEach(b => b.onclick = () => { go('chat'); setTimeout(() => sendChat(b.dataset.agent), 350); });
+ 
+ $('#appStudioBack').onclick = () => go('tools');
+ $('#appBuilderBtn').onclick = () => {
+@@ -895,7 +1052,7 @@ $('#appBuildStart').onclick = async () => {
+ $('#appstudio').addEventListener('click', e => {
+   const tab = e.target.closest('[data-appview]');
+   if (!tab) return;
+-  $('#appstudio [data-appview]').forEach(x => x.classList.toggle('on', x === tab));
++  $$('#appstudio [data-appview]').forEach(x => x.classList.toggle('on', x === tab));
+   const code = tab.dataset.appview === 'code';
+   $('#appPreview').hidden = code;
+   $('#appCode').hidden = !code;
+@@ -944,48 +1101,69 @@ $('#addMem').onclick = () => { if (MEM.length >= 20) return toast('Memory is ful
+ $$('[data-htab]').forEach(b => b.onclick = () => { $$('[data-htab]').forEach(x => x.setAttribute('aria-selected', x === b)); $('#logsPane').hidden = b.dataset.htab !== 'logs'; $('#memPane').hidden = b.dataset.htab !== 'mem'; });
+ 
+ /* ---------- camera vision (live with Gemini; demo scene when no camera) ---------- */
+-let stream = null, visTimer, liveCam = false;
++let stream = null, visTimer, visTimers = [], liveCam = false, visionSession = 0, visionRequestController = null;
++function clearVisionTimers() {
++  clearTimeout(visTimer); visTimer = null;
++  visTimers.forEach(timer => clearTimeout(timer)); visTimers = [];
++}
+ function grabFrame(source, w, h) {
+   const max = 900, k = Math.min(1, max / Math.max(w, h)), c = document.createElement('canvas');
+   c.width = Math.round(w * k); c.height = Math.round(h * k); c.getContext('2d').drawImage(source, 0, 0, c.width, c.height);
+   return { mime: 'image/jpeg', data: c.toDataURL('image/jpeg', .8).split(',')[1] };
+ }
+ async function openVision() {
++  const session = ++visionSession;
+   const ov = $('#vision'); ov.classList.add('show'); ov.setAttribute('aria-hidden', 'false'); $('#visAns').textContent = 'Starting camera…';
+   try {
+-    stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
++    const requestedStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
++    // The overlay may have closed or the app may have backgrounded while permission was pending.
++    if (session !== visionSession || !ov.classList.contains('show') || document.hidden) {
++      requestedStream.getTracks().forEach(track => track.stop());
++      return;
++    }
++    stream = requestedStream;
+     const v = $('#video'); v.srcObject = stream; v.hidden = false; $('#demoImg').hidden = true; liveCam = true;
+     $('#demoTag').textContent = 'LIVE CAMERA'; $('#objTag').textContent = 'AI · Gemini'; $('#ret').classList.remove('scanning');
+     $$('#vision .det').forEach(d => d.classList.remove('on')); $('#visAns').textContent = 'Point at something and tap a question, or press the shutter.';
+   } catch (e) {
++    if (session !== visionSession || !ov.classList.contains('show') || document.hidden) return;
+     liveCam = false; $('#demoImg').hidden = false; $('#video').hidden = true; $('#demoTag').textContent = 'DEMO SCENE'; $('#objTag').textContent = 'AI · Demo'; scanVision();
+   }
+ }
+ function scanVision() {
+-  $$('#vision .det').forEach(d => d.classList.remove('on')); $('#ret').classList.add('scanning'); clearTimeout(visTimer); $('#visAns').textContent = 'Scanning the scene…';
+-  visTimer = setTimeout(() => { $('#ret').classList.remove('scanning'); $$('#vision .det').forEach((d, i) => setTimeout(() => d.classList.add('on'), i * 160)); $('#visAns').textContent = 'Demo scene: a ceramic mug, an open notebook and a sticky note. Allow the camera to ask about real objects.'; }, 1500);
++  $$('#vision .det').forEach(d => d.classList.remove('on')); $('#ret').classList.add('scanning'); clearVisionTimers(); $('#visAns').textContent = 'Scanning the scene…';
++  visTimer = setTimeout(() => { visTimer = null; $('#ret').classList.remove('scanning'); $$('#vision .det').forEach((d, i) => { visTimers.push(setTimeout(() => d.classList.add('on'), i * 160)); }); $('#visAns').textContent = 'Demo scene: a ceramic mug, an open notebook and a sticky note. Allow the camera to ask about real objects.'; }, 1500);
+ }
+ const VQP = { what: 'What is in this image? Answer briefly.', read: 'Read out any text visible in this image.', translate: 'Translate any text in this image into Hindi.', remind: 'In one short line, what should I remember or do based on this image?', look: 'Describe what you see in two short sentences.' };
+ const VQDEMO = { what: 'A matte ceramic mug next to a ruled notebook with handwritten notes.', read: 'The sticky note says: “Call Mom 7 PM”.', translate: 'हिंदी में: “शाम 7 बजे मम्मी को फ़ोन करना है।”', remind: 'Call Mom today at 7:00 PM', look: 'A tidy desk with a mug, a notebook and a sticky note.' };
+ async function askVision(key) {
+-  const el = $('#visAns'); el.textContent = 'Thinking…';
++  if (visionRequestController) visionRequestController.abort();
++  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
++  visionRequestController = controller;
++  const session = visionSession, el = $('#visAns');
++  const isCurrentSession = () => session === visionSession && $('#vision').classList.contains('show') && !document.hidden;
++  el.textContent = 'Thinking…';
+   try {
+     let ans;
+-    if (liveCam) { const v = $('#video'); if (!v.videoWidth) throw new Error('The camera is not ready yet.'); ans = await ask(VQP[key], { source: 'voice', noHistory: true, image: grabFrame(v, v.videoWidth, v.videoHeight) }); }
++    if (liveCam) { const v = $('#video'); if (!v.videoWidth) throw new Error('The camera is not ready yet.'); ans = await ask(VQP[key], { source: 'voice', noHistory: true, image: grabFrame(v, v.videoWidth, v.videoHeight), signal: controller && controller.signal }); }
+     else { await wait(500); ans = VQDEMO[key]; }
++    // Ignore results from a Vision screen that was closed or replaced while AI was working.
++    if (!isCurrentSession()) return;
+     el.textContent = ans; speak(ans);
+     if (key === 'remind') { MEM.unshift({ id: makeId(), tag: 'Note', text: ans.slice(0, 200), ts: Date.now() }); MEM = MEM.slice(0, 20); saveMem(); renderMem(); toast('Saved to Smart Memory'); }
+-  } catch (e) { el.textContent = friendlyError(e); }
++  } catch (e) { if (isCurrentSession() && (!e || e.name !== 'AbortError')) el.textContent = friendlyError(e); }
++  finally { if (visionRequestController === controller) visionRequestController = null; }
+ }
+ $$('[data-vq]').forEach(b => b.onclick = () => askVision(b.dataset.vq));
+ $('#shutter').onclick = () => liveCam ? askVision('look') : scanVision();
+-function closeOverlay(id) { const ov = $('#' + id); ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true'); if (id === 'vision' && stream) { stream.getTracks().forEach(tr => tr.stop()); stream = null; liveCam = false; } }
++function closeOverlay(id) { const ov = $('#' + id); ov.classList.remove('show'); ov.setAttribute('aria-hidden', 'true'); if (id === 'vision') { visionSession++; if (visionRequestController) { visionRequestController.abort(); visionRequestController = null; } clearVisionTimers(); $('#ret').classList.remove('scanning'); if (stream) { stream.getTracks().forEach(tr => tr.stop()); stream = null; liveCam = false; } } if (id === 'screenread') { srSession++; if (srRequestController) { srRequestController.abort(); srRequestController = null; } stopSpeechOutput(); } }
+ $$('[data-close]').forEach(b => b.onclick = () => closeOverlay(b.dataset.close));
+-$('#visionBtn').onclick = openVision;
++($('#visionBtn') || {}).onclick = openVision;  // button may be absent from a simplified home screen
+ 
+ /* ---------- screen read (demo capture, or upload a real screenshot) ---------- */
+-let srImage = null;
+-$('#readBtn').onclick = () => {
++let srImage = null, srSession = 0, srRequestController = null;
++($('#readBtn') || {}).onclick = () => {
++  srSession++;
+   const ov = $('#screenread'); ov.classList.add('show'); ov.setAttribute('aria-hidden', 'false');
+   if (srImage) return;
+   $('#capture').classList.add('scanning'); $('#srAns').textContent = 'Demo capture. A web page cannot read other apps, so upload a screenshot for a real read.';
+@@ -999,17 +1177,27 @@ function fileToImage(file) {
+   });
+ }
+ async function srAsk(prompt) {
+-  const el = $('#srAns'); el.textContent = 'Reading…';
++  if (srRequestController) srRequestController.abort();
++  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
++  srRequestController = controller;
++  const session = srSession, el = $('#srAns');
++  const isCurrent = () => session === srSession && $('#screenread').classList.contains('show') && !document.hidden;
++  el.textContent = 'Reading…';
+   try {
+-    const answer = await ask(prompt, { source: 'voice', noHistory: true, image: srImage });
++    const answer = await ask(prompt, { source: 'voice', noHistory: true, image: srImage, signal: controller && controller.signal });
++    if (!isCurrent()) return;
+     el.textContent = answer;
+     await speak(answer);
+-  } catch (e) { el.textContent = friendlyError(e); }
++  } catch (e) { if (isCurrent() && (!e || e.name !== 'AbortError')) el.textContent = friendlyError(e); }
++  finally { if (srRequestController === controller) srRequestController = null; }
+ }
+ $('#srFile').onchange = async e => {
+   const f = e.target.files[0]; e.target.value = ''; if (!f) return;
++  const session = srSession;
+   try {
+-    const { image, url } = await fileToImage(f); srImage = image;
++    const { image, url } = await fileToImage(f);
++    if (session !== srSession || !$('#screenread').classList.contains('show') || document.hidden) return;
++    srImage = image;
+     $('#capture').innerHTML = `<img src="${url}" alt="Uploaded screenshot" style="width:100%;height:100%;object-fit:contain;background:#000">`;
+     $('#srTag').textContent = 'YOUR SCREENSHOT'; srAsk('Explain what is on this screenshot in two or three short sentences. Highlight anything urgent.');
+   } catch (err) { toast(err.message); }
+@@ -1067,13 +1255,24 @@ function applyName() {
+ 
+ /* ---------- boot ---------- */
+ function clock() { const d = new Date(); $('#clock').textContent = (d.getHours() % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0'); }
++let clockTimer = null;
++function startClock() {
++  clock();
++  if (clockTimer === null && !document.hidden) clockTimer = setInterval(clock, 30000);
++}
++function stopClock() {
++  if (clockTimer !== null) clearInterval(clockTimer);
++  clockTimer = null;
++}
+ function fit() { const p = $('#app'); if (innerWidth <= 440) { p.style.zoom = ''; return; } p.style.zoom = Math.min(1, (innerHeight - 40) / 844, (innerWidth - 24) / 390); }
+ addEventListener('resize', fit);
+ async function boot() {
+   const app = $('#app'), wrap = $('#orbWrap'), splash = $('#splash');
++  // Hang-proof: even if optional startup work never finishes, reveal the controls after 3.2 s.
++  const bootRevealFallback = setTimeout(() => { if (app) app.classList.remove('boot'); if (splash) splash.classList.add('gone'); }, 3200);
+   try {
+     fit(); icons(); renderPersonaMenu(); setAccent(S.accent, false); $('#personaTxt').textContent = PERSONAS[S.persona].label;
+-    $('#nameIn').value = S.name; $('#wakeIn').value = S.wake; applyName(); syncOrbOpts(); syncStatus(); setState('idle'); renderHist(); renderMem(); clock(); setInterval(clock, 30000);
++    $('#nameIn').value = S.name; $('#wakeIn').value = S.wake; applyName(); syncOrbOpts(); syncStatus(); setState('idle'); renderHist(); renderMem(); startClock();
+     addMsg('ai', `Namaste, I'm ${S.name}. Ask me anything in Hindi, Bengali, English or Hinglish. Try “build a website for my café”.`);
+     try { setupCloud(); } catch (cloudError) { console.warn('VEDA cloud setup skipped:', cloudError); }
+     try { warmUp(); } catch (warmError) { console.warn('VEDA warm-up skipped:', warmError); }
+@@ -1082,13 +1281,14 @@ async function boot() {
+       wrap.style.transition = 'none';
+       wrap.style.transform = `translateY(${((pr.top + pr.height / 2) - (or.top + or.height / 2)) / (+app.style.zoom || 1)}px)`;
+     }
+-    requestAnimationFrame(frame);
++    startFrame();
+     setTimeout(() => { const brand = $('#brand'); if (brand) brand.classList.add('on'); }, 500);
+-    $('.line').forEach((l, i) => setTimeout(() => l.classList.add('on'), 1000 + i * 300));
++    $$('.line').forEach((l, i) => setTimeout(() => l.classList.add('on'), 1000 + i * 300));
+     await wait(2000);
+   } catch (error) {
+     console.error('VEDA startup error:', error);
+   } finally {
++    clearTimeout(bootRevealFallback);
+     if (app) app.classList.remove('boot');
+     if (splash) splash.classList.add('gone');
+     if (wrap) { wrap.style.transition = ''; wrap.style.transform = ''; }
+-- 
+2.43.0
+
