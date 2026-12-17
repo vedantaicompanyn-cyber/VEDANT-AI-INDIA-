@@ -418,12 +418,23 @@ async function runNativeActions(actions) {
   }
   return results;
 }
+let actPillTimer = null;
+function showActionPill(text, ok = true) {
+  const pill = document.getElementById('actPill');
+  if (!pill) { toast(text); return; }
+  document.getElementById('actPillTxt').textContent = text;
+  pill.classList.toggle('bad', !ok);
+  pill.hidden = false;
+  requestAnimationFrame(() => pill.classList.add('show'));
+  clearTimeout(actPillTimer);
+  actPillTimer = setTimeout(() => { pill.classList.remove('show'); setTimeout(() => { if (!pill.classList.contains('show')) pill.hidden = true; }, 500); }, 3200);
+}
 function addActionCard(results) {
   const d = document.createElement('div'); d.className = 'msg ai';
   d.innerHTML = '<div class="actcard glass">' + results.map(r =>
     `<div class="arow ${r.ok ? 'ok' : 'bad'}"><span class="mono" aria-hidden="true">${r.ok ? '✓' : '✕'}</span><span>${esc(r.ok ? r.label : (r.fail || r.label))}</span></div>`).join('') + '</div>';
   msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight;
-  toast(results[0].ok ? results[0].label : (results[0].fail || results[0].label));
+  showActionPill(results[0].ok ? results[0].label : (results[0].fail || results[0].label), results[0].ok);
 }
 function friendlyError(e) {
   if (e instanceof TypeError || /failed to fetch|networkerror|load failed/i.test(e.message))
@@ -1214,7 +1225,7 @@ $$('[data-sr]').forEach(b => b.onclick = () => {
 $('#swatches').innerHTML = THEMES.map(([n, c]) => `<button class="swc" data-c="${c}" aria-pressed="false" aria-label="${n} theme" title="${n}" style="background:radial-gradient(circle at 35% 30%,#fff,${c} 45%);box-shadow:0 0 14px ${c}66"></button>`).join('');
 $('#swatches').onclick = e => { const b = e.target.closest('.swc'); if (b) { setAccent(b.dataset.c); toast(b.title + ' glow'); } };
 $('#orbOpts').onclick = e => { const b = e.target.closest('[data-orb]'); if (!b) return; S.orbStyle = b.dataset.orb; savePrefs(); syncOrbOpts(); };
-function syncOrbOpts() { $$('#orbOpts .opt').forEach(x => x.setAttribute('aria-pressed', x.dataset.orb === S.orbStyle)); orb.classList.remove('nebula', 'reactor', 'minimal'); orb.classList.add(S.orbStyle); }
+function syncOrbOpts() { $$('#orbOpts .opt').forEach(x => x.setAttribute('aria-pressed', x.dataset.orb === S.orbStyle)); orb.classList.remove('nebula', 'reactor', 'minimal', 'plasma'); orb.classList.add(S.orbStyle); }
 $('#langOpts').innerHTML = Object.entries(SPEECH_LANGS).map(([k, [n]]) => `<button class="opt" data-sl="${k}" aria-pressed="${k === S.speechLang}">${n}</button>`).join('');
 $('#langOpts').onclick = e => { const b = e.target.closest('[data-sl]'); if (!b) return; S.speechLang = b.dataset.sl; savePrefs(); $$('#langOpts .opt').forEach(x => x.setAttribute('aria-pressed', x === b)); toast('Speech language · ' + SPEECH_LANGS[S.speechLang][0]); };
 const voiceSel = $('#voiceSel');

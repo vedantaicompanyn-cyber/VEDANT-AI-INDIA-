@@ -522,3 +522,28 @@ select.field option{background:#101118;color:#fff}
   #home .subs{min-height:58px}
 }
 @media(prefers-reduced-motion:reduce){.home-card{transition:none}}
+
+/* ================= v5 polish: core ring, action pill, plasma orb ================= */
+/* Slow dashed core ring with a state label (the label follows the orb state in browsers that support :has) */
+.orb-wrap::before{content:'';position:absolute;inset:-4px;border-radius:50%;border:1px dashed rgba(var(--a),.2);animation:coreSpin 48s linear infinite;pointer-events:none}
+@keyframes coreSpin{to{transform:rotate(360deg)}}
+/* keep the greeting card clear of the core ring */
+.brief:not([hidden]) + .stage{padding-top:30px}
+
+/* Floating action pill, slides down under the status bar */
+.act-pill{position:absolute;top:50px;left:50%;transform:translate(-50%,-90px);z-index:60;display:flex;align-items:center;gap:10px;max-width:calc(100% - 40px);padding:9px 16px;border-radius:999px;font-size:12.5px;background:rgba(12,14,22,.92);border-color:rgba(var(--a),.55);box-shadow:0 8px 24px rgba(0,0,0,.6),0 0 18px rgba(var(--a),.28);transition:transform .45s var(--spring),opacity .3s;opacity:0}
+.act-pill[hidden]{display:none}
+.act-pill.show{transform:translate(-50%,0);opacity:1}
+.act-pill span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.act-pill .pdot{width:8px;height:8px;border-radius:50%;background:#00E676;box-shadow:0 0 9px #00E676;flex-shrink:0;animation:pillBlink 1.2s ease-in-out infinite}
+.act-pill.bad{border-color:rgba(255,77,94,.6)}
+.act-pill.bad .pdot{background:var(--danger);box-shadow:0 0 9px var(--danger);animation:none}
+@keyframes pillBlink{50%{opacity:.35}}
+
+/* Plasma orb: accent core blended with violet */
+.orb.plasma .halo{background:radial-gradient(circle,rgba(123,97,255,.45),rgba(var(--a),.18) 48%,transparent 68%)}
+.orb.plasma .ring{border-color:rgba(123,97,255,.42)}
+.orb.plasma .r2{border-color:rgba(var(--a),.36)}
+.orb.plasma .core{background:radial-gradient(circle at 35% 30%,rgba(255,255,255,.96) 0,rgba(var(--a),.92) 24%,rgba(123,97,255,.72) 58%,rgba(5,5,8,.95) 84%);box-shadow:0 0 56px rgba(var(--a),.5),0 0 120px rgba(123,97,255,.32),inset 0 0 30px rgba(255,255,255,.3)}
+.orb.plasma .core::before{background:conic-gradient(from 0deg,transparent,rgba(123,97,255,.78),transparent 33%,rgba(255,255,255,.3),transparent 60%,rgba(var(--a),.6),transparent 85%)}
+@media (prefers-reduced-motion:reduce){.orb-wrap::before,.act-pill .pdot{animation:none}}

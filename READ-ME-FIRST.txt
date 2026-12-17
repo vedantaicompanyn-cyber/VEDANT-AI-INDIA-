@@ -1,14 +1,2 @@
-VEDA restore package  (built on main commit 784f15c)
-====================================================
-STOP before uploading: open the repo on GitHub and look at the newest commit.
-  * If it is "Trigger Android APK builds for VEDA UI changes" (784f15c) -> safe to upload.
-  * If there is ANYTHING newer -> DO NOT upload these two files. They would overwrite
-    the newer work again. Tell Claude and it will rebase first.
-
-Contents
-  app.js                                         -> repo root
-  android/.../MainActivity.java                  -> same path in the repo
-  restore-hardening.patch                        -> same change as a git patch (git am)
-
-Best way to apply (no overwrite risk): connect GitHub to Claude, and Claude opens a
-pull request that GitHub merges against the latest main.
+Base commit required: cd6888b (check main before uploading).
+Files: index.html, styles.css, app.js -> replace in repo root. If main has moved, do NOT upload; tell Claude.

@@ -249,6 +249,7 @@
       <button class="opt" data-orb="nebula" aria-pressed="true">Nebula</button>
       <button class="opt" data-orb="reactor" aria-pressed="false">Reactor</button>
       <button class="opt" data-orb="minimal" aria-pressed="false">Minimal</button>
+      <button class="opt" data-orb="plasma" aria-pressed="false">Plasma</button>
     </div>
 
     <p class="dsec mono">Voice &amp; Language</p>
@@ -322,6 +323,9 @@
   </div>
 
   <div class="ghost" id="ghost" aria-hidden="true"><i data-lucide="mouse-pointer-2"></i></div>
+
+  <!-- Floating action pill: shows what VEDA just did on the phone -->
+  <div class="act-pill glass" id="actPill" role="status" aria-live="polite" hidden><span class="pdot" aria-hidden="true"></span><span id="actPillTxt"></span></div>
 
   <!-- Splash -->
   <div id="splash" aria-hidden="true">
